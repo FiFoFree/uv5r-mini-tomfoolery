@@ -1,0 +1,11 @@
+{
+  "name": "TONE OUT",
+  "title": "Tone Out",
+  "version": "0.4",
+  "author": "@FiFoFree",
+  "category": "Listen",
+  "description": "Learns the pager tones of fire and EMS dispatch on the current channel or on one it watches in the background, keeps and names them, and alerts for the ones you pick. Receive only.",
+  "system": "1.0.29b",
+  "warning": "Needs the SWITCHBOARD 16 firmware patch from this repository and does nothing without it. Experimental: only run on a PC and in an emulator. Do not rely on it for your safety.",
+  "source": "tone-out.c"
+}

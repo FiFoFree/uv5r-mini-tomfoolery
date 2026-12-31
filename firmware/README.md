@@ -1,15 +1,20 @@
 # SWITCHBOARD
 
 A modified firmware for the UV-5R Mini. **Based on [Open UV-5R Mini](https://github.com/MegaTheLEGEND/Open-UV5R-Mini)** 1.0.29b by
-MegaTheLEGEND and contributors. `SWITCHBOARD-15-1.0.29b.patch` holds all our changes to its source.
+MegaTheLEGEND and contributors. Each patch here holds all our changes to its source, so use one
+of them, not both:
+
+- `SWITCHBOARD-15-1.0.29b.patch`: for all the apps in [`apps`](../apps).
+- `SWITCHBOARD-16-1.0.29b.patch`: the newest. It is 15 plus what the two apps in [`switchboard-16`](../switchboard-16) need.
 
 > **NRFB radios only.** Never put it on an NRF radio. Flashing can leave a radio that doesn't start, and getting it back can mean opening
 > the case. Make a [backup](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/DUMP.md) first. An NRFB radio that shipped with
 > V0.05 must not be sent the stock file for V0.04, see the
 > [notes](https://github.com/MegaTheLEGEND/Open-UV5R-Mini#readme). No warranty: you flash it at your own risk.
 
-This is build 15. It has only run on a PC and in an emulator so far. An earlier build, 13, passed most of its test steps on one NRFB radio;
-14 fixed the start of background apps, and 15 adds the county and alert lists.
+**Builds 15 and 16 have only run on a PC and in an emulator as far as we have noted.** An earlier build, 13, passed most of its test steps on one NRFB radio;
+14 fixed the start of background apps, 15 adds the county and alert lists, and 16 lets
+an app in the background use the receiver.
 
 | What | Where in the menu (SYSTEM) | Tried |
 | --- | --- | --- |
@@ -19,6 +24,8 @@ This is build 15. It has only run on a PC and in an emulator so far. An earlier 
 | Messages between apps | none | on a radio |
 | US counties, marine zones and weather alerts by name, and a page to choose up to nine of your own | `*` in WX WATCH and SAME DECODER | PC and emulator |
 | Knowing a weather alert that was already heard | none | PC and emulator |
+| Build 16: an app in the background may listen elsewhere for a moment. Keys, PTT and calls go first | none | PC and emulator |
+| Build 16: a test log the apps write to | TEST LOG in the apps, or `pc/testlog.py` | PC and emulator |
 | A light for new messages | NEWS LIGHT | on a radio |
 | A squelch that lets scratchy signals in | SQUELCH TYPE: NEW or STOCK | an earlier version on a radio |
 | Even loudness between stations, quieter pager tones | AUTO VOLUME, PAGER TONES | PC and emulator |
@@ -26,7 +33,8 @@ This is build 15. It has only run on a PC and in an emulator so far. An earlier 
 | A sound for each key | KEY SOUND | PC and emulator |
 | Key beeps that no longer shrink or scratch | always on | the first fixes, on a radio |
 
-The lists take room: about 6.8 KB of the space for the firmware is left.
+Little room for firmware is left: about 6.8 KB in 15 and 3.7 KB in 16. With 16, the receiver stays on while an app listens in the
+background, even with the screen off, and that costs battery. How much hasn't been measured.
 
 Settings it adds are kept in spare places. Another firmware may read them differently, so check your settings after changing back.
 
@@ -43,6 +51,8 @@ git checkout v1.0.29b
 git apply ../uv5r-mini-tomfoolery/firmware/SWITCHBOARD-15-1.0.29b.patch
 make nrfb FW_BUILD=1.0.29b-SWITCHBOARD-15
 ```
+
+For build 16, write 16 instead of 15 in the last two lines.
 
 The tools it needs are in the project's [BUILDING.md](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/BUILDING.md).
 Use `make nrfb`. Plain `make` builds the NRF image, which has the same size and must not go into an NRFB radio. There are no ready-made

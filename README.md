@@ -55,6 +55,25 @@ For the test tools, use `https://github.com/FiFoFree/uv5r-mini-tomfoolery/tree/m
 [Test tools](test-tools), made to answer one question each: AUDIO BOOST, BEEP TEST, HISS CUT, KEY SOUNDS, LEVELER, MARQUEE, NOISE CHECK,
 RX TEST and SQUELCH CHECK. Most were tried on a radio in an earlier version; MARQUEE wasn't, and for RX TEST we have no note.
 
+## Apps for SWITCHBOARD 16
+
+New versions of two apps that **need [SWITCHBOARD 16](firmware) and do nothing without it**. They are in a folder of their own, so the
+versions above stay as they are for every other firmware. **SWITCHBOARD 16 and these two have only run on a PC and in an emulator, never
+on a real radio.** How they do with a real alert or a real pager, and what listening in the background costs in battery, isn't known.
+
+| App | New | Tried |
+| --- | --- | --- |
+| [WX WATCH 0.6](switchboard-16/wx-watch) | goes on looking for alerts in the background while you use the radio, a SETUP page, a test log | PC and emulator |
+| [TONE OUT 0.4](switchboard-16/tone-out) | watches one frequency for pages in the background while you use another, a SETUP page, a test log | PC and emulator |
+
+1. Put SWITCHBOARD 16 on the radio first.
+2. Open **[this link](https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=https%3A%2F%2Fgithub.com%2FFiFoFree%2Fuv5r-mini-tomfoolery%2Ftree%2Fmain%2Fswitchboard-16)**
+   and add the folder.
+3. If you added the main apps before, the Apps page keeps one card for each app and stays on the main version. On the cards of WX WATCH
+   and TONE OUT, set *Source* to the one that ends in `switchboard-16`, then update. To go back, choose the other source.
+
+Only one of the two can run in the background at a time; the radio asks before it replaces one with the other.
+
 ## Good to know
 
 - **MINI SAT** knows no place at first and says `POS:NONE`; its passes are wrong until you send yours, for example `!app loc 51.48 0.00` and
@@ -80,6 +99,7 @@ were tried against a pretend radio or made-up sound, except `same_dump.py`, whic
 | [sat_update.py](pc/sat_update.py) | sets MINI SAT's clock and sends it fresh orbits |
 | [tone_out.py](pc/tone_out.py) | sets TONE OUT's clock, saves its pages and names them |
 | [same_dump.py](pc/same_dump.py) | saves what SAME DECODER heard |
+| [testlog.py](pc/testlog.py) | saves what WX WATCH 0.6 and TONE OUT 0.4 heard and decided; needs SWITCHBOARD 16 |
 | [ao7_decode.py](pc/ao7_decode.py) | decodes the Morse telemetry of AO-7 from a recording |
 
 ## Meshtastic
