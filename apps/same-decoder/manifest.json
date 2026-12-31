@@ -1,10 +1,10 @@
 {
   "name": "SAME DECODER",
   "title": "SAME Decoder",
-  "version": "0.6",
+  "version": "0.7",
   "author": "@FiFoFree",
   "category": "Digital",
-  "description": "Reads the digital headers of NOAA Weather Radio alerts (SAME) from the received sound. No wire needed. Receive only.",
+  "description": "Reads the digital headers of NOAA Weather Radio alerts (SAME) from the received sound. No wire needed. Names counties and alerts with the SWITCHBOARD 15 firmware patch, shows their codes without it. Receive only.",
   "system": "1.0.28",
   "needs": "WIRE_Start",
   "warning": "Experimental. Do not rely on it for your safety. One real alert, a weekly test, has been read so far, with an earlier version.",

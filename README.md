@@ -27,7 +27,7 @@ would exist. This is a hobby project of its own, not an official part of that on
 ## Installing the apps
 
 1. Put [Open UV-5R Mini](https://github.com/MegaTheLEGEND/Open-UV5R-Mini) 1.0.29b on the radio. MESH LINK and MINI MESH need
-   [SWITCHBOARD](firmware) instead.
+   [SWITCHBOARD](firmware) instead, and WX WATCH and SAME DECODER do more with SWITCHBOARD 15.
 2. In Chrome or Edge, open **[this link](https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=https%3A%2F%2Fgithub.com%2FFiFoFree%2Fuv5r-mini-tomfoolery%2Ftree%2Fmain%2Fapps)**.
    It adds the ten apps to the Apps page. Or paste this there yourself, under *Apps from other people*:
    `https://github.com/FiFoFree/uv5r-mini-tomfoolery/tree/main/apps`
@@ -59,9 +59,12 @@ RX TEST and SQUELCH CHECK. Most were tried on a radio in an earlier version; MAR
 
 - **MINI SAT** knows no place at first and says `POS:NONE`; its passes are wrong until you send yours, for example `!app loc 51.48 0.00` and
   `!app tz 0`. With SWITCHBOARD and MESH LINK it takes both from a node with GPS.
-- **WX WATCH** alarms for every county at first. To make it only yours, put your FIPS code in `HERE` in
+- **WX WATCH** alarms for every county at first. With SWITCHBOARD 15, press `*` to choose up to nine counties or marine zones, by
+  distance, by state or by code. It then alarms only for those, and doesn't sound again for an alert it already knows.
+  SAME DECODER shares the list and shows yours in green.
+- **WX WATCH and SAME DECODER on older firmware** still work, but there is no page to choose counties, places and alerts show as codes
+  (`017031`, `TOR`), and repeats sound again. To make WX WATCH only yours there, put your FIPS code in `HERE` in
   [wx-watch.c](apps/wx-watch/wx-watch.c) and install it from the Make an app page.
-- **SAME DECODER** shows county codes. To see names, fill in `STATE` and `COUNTIES` in [same-decoder.c](apps/same-decoder/same-decoder.c).
 - **Bluetooth** on at the same time can disturb the apps that listen to the received sound.
 - **MESH LINK** takes the node's one Bluetooth connection, and messages it reads no longer go to your phone. MESH LINK and MINI MESH go in
   pairs, so update both. What you write goes out over the node's own radio; whether it is encrypted depends on the channel.
@@ -87,4 +90,5 @@ This project is not affiliated with or endorsed by the Meshtastic project. No wa
 ## License
 
 [MIT with the Commons Clause](LICENSE.md), the same terms as Open UV-5R Mini: use, change and share it, but don't sell it. If you share it,
-credit Open UV-5R Mini and link to it. Who else's work is in here: [CREDITS.md](CREDITS.md).
+credit Open UV-5R Mini and link to it. The list of counties and alerts inside the SWITCHBOARD patch is under the
+[Open Database License](licenses/ODbL-1.0.txt) instead. Who else's work is in here: [CREDITS.md](CREDITS.md).

@@ -8,6 +8,8 @@ The apps are built with it and in part taken from it, and SWITCHBOARD, the patch
 | MINI SAT | the app it grew from | SAT 1.1 in [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps), itself after the Doppler firmware for the UV-K5 |
 | SAME DECODER, WX WATCH, TONE OUT, AUDIO SCOPE, HISS CUT | hearing the received sound without a wire | found by cvhviz in the [Bandit firmware](https://github.com/cvhviz/Open-UV5R-Mini); the way it is used here is OK1CDJ's, from the SSTV app in UV-5R-Mini-Apps (`sstv_dac.h`) |
 | MESH LINK | parts of its Bluetooth code, about 6% of its lines, taken from there and changed | the BITCHAT app in [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/tree/main/bitchat) (`link.cpp`, `bitchat.cpp`), under [its licence](licenses/UV-5R-Mini-Apps-LICENSE.md) |
+| SWITCHBOARD | the names and codes of counties, marine zones and alerts | the US Census Bureau's 2020 list, and [EAS2Text](https://github.com/A-c0rN/EAS2Text) 0.1.12 by A-c0rN, [Open Database License 1.0](licenses/ODbL-1.0.txt) |
+| SWITCHBOARD | the counties' center points | worked out from the borders in [us-atlas](https://github.com/topojson/us-atlas) 3.0.1 by Mike Bostock (ISC license), made from US Census Bureau data |
 | SB HOME | its keys | SIMPLE HOME in UV-5R-Mini-Apps |
 | SB HOME | the large digits, as small pictures made from Inter SemiBold | [Inter](https://github.com/rsms/inter), Copyright 2016 The Inter Project Authors, [SIL Open Font License 1.1](licenses/Inter-OFL.txt) |
 | SB HOME | the 9x12 letters | Open UV-5R Mini |

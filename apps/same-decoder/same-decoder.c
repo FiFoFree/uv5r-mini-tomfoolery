@@ -21,7 +21,10 @@
  * The first seconds of the tones are kept as sound (8 kHz, IMA ADPCM), for working out a miss: same_dump.py fetches it. The last
  * texts and the start of the sound are also stored, and are there after the radio was off.
  *
- *   MENU  the input check      UP DOWN  next, last channel      0 twice  clear      EXIT  leave
+ * 0.7: with SWITCHBOARD 15 every county, marine zone and alert is named, * chooses the owner's counties (shown in green here and
+ * used by WX WATCH), and a confirmed alert is handed to the system.
+ *
+ *   MENU  the input check      UP DOWN  next, last channel      * counties      0 twice  clear      EXIT  leave
  *
  * Built with, and in part taken from, Open UV-5R Mini: https://github.com/MegaTheLEGEND/Open-UV5R-Mini */
 
@@ -33,7 +36,7 @@
 #include "platform/jl_sdk/bt_le.h"
 #include "platform/jl_sdk/fmrx.h"
 
-#define APP_VERSION "0.6"
+#define APP_VERSION "0.7"
 #define APP_SYSTEM  "1.0.28"
 #define APP_NEEDS   "WIRE_Start"
 
@@ -592,50 +595,99 @@ static void feed(const int16_t *x, uint32_t n, bool good)
 	}
 }
 
-/* =================================================================== names, for the screen */
-typedef struct { char code[4]; const char *name; } Name_t;
+#ifndef SAME_HOST_TEST
+/* ------------------------------------------------------------------ the system's lists (SWITCHBOARD 15: src/app/places.h, post.h) */
+typedef struct {
+	uint32_t code;
+	uint8_t  kind, center;
+	char     area[3], name[96];
+	int32_t  lat, lon;
+} Place_t;
+typedef struct {
+	uint16_t size, rev;
+	bool     (*find)(uint32_t code, Place_t *p);
+	char    *(*label)(uint32_t code, char *b);     /* "COOK, IL", 21 characters at most */
+	unsigned (*areas)(void);
+	unsigned (*area)(unsigned a, const char **name, uint8_t *number);
+	bool     (*nth)(unsigned a, unsigned n, Place_t *p);
+	unsigned (*near)(int32_t lat, int32_t lon, unsigned n, uint32_t *codes, uint16_t *km);
+	uint8_t  (*alert)(const char *code, char *name);
+	unsigned (*mine)(uint32_t *codes);             /* the counties chosen, 9 at most */
+	bool     (*set_mine)(const uint32_t *codes, unsigned n);
+	int      (*ours)(const char *header);          /* 1 for one of them, 0 not, -1 none is chosen */
+	void     (*pick)(void);                        /* the page to choose them */
+	bool     (*pick_key)(uint8_t key);
+	void     (*pick_draw)(void);
+} Places_t;
+typedef struct {
+	uint16_t size, rev;
+	void    (*listen)(uint32_t kinds);
+	int     (*post)(uint8_t kind, uint8_t ver, uint8_t what, uint16_t ttl_s, const void *data, uint8_t len);
+	bool    (*next)(void *out);
+	void    (*answer)(uint16_t id, uint8_t state);
+	uint8_t (*state)(uint16_t id);
+	int     (*alert)(const char *header);          /* 1 new, -2 known already */
+	unsigned (*alerts)(void *out, unsigned max);
+	bool    (*seen)(const char *header);           /* only asks */
+} Posts_t;
+static const Places_t *s_pl;                     /* 0: an older system */
+static bool s_pick;                              /* the page is open */
 
-static const Name_t EVENTS[] = {
-	{ "RWT", "WEEKLY TEST" },          { "RMT", "MONTHLY TEST" },         { "DMO", "DEMO MESSAGE" },
-	{ "ADR", "ADMIN MESSAGE" },        { "NPT", "NATIONAL PERIODIC TST" }, { "EAN", "NATIONAL EMERGENCY" },
-	{ "TOR", "TORNADO WARNING" },      { "TOA", "TORNADO WATCH" },         { "SVR", "SVR T-STORM WARNING" },
-	{ "SVA", "SVR T-STORM WATCH" },    { "SVS", "SEVERE WX STATEMENT" },   { "SPS", "SPECIAL WX STATEMENT" },
-	{ "FFW", "FLASH FLOOD WARNING" },  { "FFA", "FLASH FLOOD WATCH" },     { "FFS", "FLASH FLOOD STATEMENT" },
-	{ "FLW", "FLOOD WARNING" },        { "FLA", "FLOOD WATCH" },           { "FLS", "FLOOD STATEMENT" },
-	{ "WSW", "WINTER STORM WARNING" }, { "WSA", "WINTER STORM WATCH" },    { "BZW", "BLIZZARD WARNING" },
-	{ "SQW", "SNOW SQUALL WARNING" },  { "HWW", "HIGH WIND WARNING" },     { "HWA", "HIGH WIND WATCH" },
-	{ "EWW", "EXTREME WIND WARNING" }, { "SMW", "SPECIAL MARINE WARN" },   { "CEM", "CIVIL EMERGENCY" },
-	{ "LAE", "LOCAL AREA EMERGENCY" }, { "SPW", "SHELTER IN PLACE" },      { "EVI", "EVACUATION NOW" },
-	{ "HMW", "HAZMAT WARNING" },       { "NUW", "NUCLEAR PLANT WARNING" }, { "RHW", "RADIOLOGICAL WARNING" },
-	{ "FRW", "FIRE WARNING" },         { "CAE", "CHILD ABDUCTION" },       { "TOE", "911 OUTAGE" },
-	{ "BLU", "BLUE ALERT" },           { "HUW", "HURRICANE WARNING" },     { "HUA", "HURRICANE WATCH" },
-	{ "TRW", "TROPICAL STORM WARN" },  { "TRA", "TROPICAL STORM WATCH" },  { "SSW", "STORM SURGE WARNING" },
-	{ "DSW", "DUST STORM WARNING" },   { "EQW", "EARTHQUAKE WARNING" },    { "TSW", "TSUNAMI WARNING" },
-};
-
-static const Name_t ORGS[] = {
-	{ "WXR", "NWS" }, { "EAS", "BROADCAST" }, { "CIV", "CIVIL AUTH" }, { "PEP", "NATIONAL" },
-};
-
-// County names, by the county part of the FIPS code, for one state. Without them the codes are shown. Put your own in, for example
-// #define STATE "20" with { "173", "SEDGWICK" } for Sedgwick County, Kansas
-#define STATE "00"
-static const Name_t COUNTIES[] = {
-	{ "---", "" },
-};
-
-static const char *lookup(const Name_t *t, unsigned n, const char *code)
+static void lists_find(void)
 {
-	for (unsigned i = 0; i < n; i++)
-		if (t[i].code[0] == code[0] && t[i].code[1] == code[1] && t[i].code[2] == code[2])
-			return t[i].name;
-	return 0;
+	s_pl = (const Places_t *)SYS_Feature(54556u, 1);
+	s_pick = false;
 }
 
-#define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+static bool known_already(const char *header, bool sure_)    /* the system remembers alerts, and tells who asks for them */
+{
+	const Posts_t *p = (const Posts_t *)SYS_Feature(54551u, 2);
 
+	/* one heard once only may be damaged: it is not remembered */
+	return p && (sure_ ? p->alert(header) == -2 : p->seen(header));
+}
 
-#ifndef SAME_HOST_TEST
+static uint32_t place_at(const char *h, unsigned i)   /* the i-th place of a header; no place has a code of 1,000,000 */
+{
+	uint32_t v = 0;
+
+	for (h += 13; ; h += 7) {
+		if (!i--) {
+			for (unsigned k = 0; k < 6u; k++)
+				v = v * 10u + (uint32_t)(h[k] - '0');
+			return v;
+		}
+		if (h[6] != '-')
+			return 1000000u;
+	}
+}
+
+static char *put_place(char *o, uint32_t code)
+{
+	if (s_pl)
+		s_pl->label(code, o);
+	else
+		UI_FormatDec(o, code, 6);
+	while (*o)
+		o++;
+	return o;
+}
+
+/* choosing counties: true, the key was for that page */
+static bool pick_takes(KEY_Code_t k, void (*back)(void))
+{
+	if (!s_pick) {
+		if (k != KEY_STAR || !s_pl)
+			return false;
+		s_pick = true;
+		s_pl->pick();
+	} else if (!s_pl->pick_key((uint8_t)k)) {
+		s_pick = false;
+		back();
+	}
+	return true;
+}
+
 /* ------------------------------------------------------------------ the input */
 #define SAR_CON  REG32(0x001E3100u)      /* the converter, as in driver/wire.c */
 #define DAC_MUX  REG32(0x001E19ECu)      /* bits 24-30: the sound output's switches to channel 15, 0x73 all off */
@@ -985,9 +1037,8 @@ static void row_main(unsigned r, char *b, uint16_t *color)
 		break;
 	case 4:
 		if (have) {
-			const char *ev = lookup(EVENTS, COUNT(EVENTS), f[1]);
-			if (ev)
-				Put(b, ev);
+			if (s_pl)
+				s_pl->alert(f[1], b);
 			else
 				put_n(Put(b, "EVENT "), f[1], 3);
 			*color = f[1][0] == 'R' && f[1][2] == 'T' ? COLOR_ACCENT : COLOR_TX;   /* RWT, RMT: a test */
@@ -998,9 +1049,7 @@ static void row_main(unsigned r, char *b, uint16_t *color)
 		break;
 	case 5:
 		if (have) {
-			const char *org = lookup(ORGS, COUNT(ORGS), f[0]);
-			o = Put(o, "");
-			o = org ? Put(o, org) : put_n(o, f[0], 3);
+			o = f[0][0] == 'W' ? Put(o, "NWS") : put_n(o, f[0], 3);
 			if (s_old)
 				Put(o, "  SAVED");
 			else if (m->agree >= 2u)
@@ -1016,24 +1065,26 @@ static void row_main(unsigned r, char *b, uint16_t *color)
 		break;
 	case 6:
 	case 7:
-		if (have) {                      /* the places: county names where known, else the code */
-			const char *p = f[2];
-			unsigned skip = r == 6u ? 0u : 2u, k = 0;
-			bool more = f[3] - f[2] > 4 * 7;   /* over four places: " +N" needs room */
-			while (*p >= '0' && *p <= '9') {
-				const char *nm = (p[1] == STATE[0] && p[2] == STATE[1]) ? lookup(COUNTIES, COUNT(COUNTIES), p + 3) : 0;
-				if (k >= skip && k < skip + 2u) {
-					if (o != b)
-						o = Put(o, " ");
-					o = nm ? put_n(o, nm, r == 7u && more ? 8 : 10) : put_n(o, p, 6);
-				}
-				k++;
-				p += 6;
-				if (*p == '-')
-					p++;
+		if (have) {                      /* the places, two at a time, for 2 s when there are more */
+			unsigned at = 0;
+			uint32_t code;
+
+			for (n = 0; place_at(m->best, n) < 1000000u; n++)
+				;
+			if (n > 2u)
+				at = gAppsUptimeMs / 2000u % ((n + 1u) / 2u) * 2u;
+			at += r - 6u;
+			if (at < n) {
+				char one[24];
+
+				code = place_at(m->best, at);
+				put_place(o, code);
+				put_n(Put(one, "ZCZC-WXR-TOR-"), m->best + 13 + 7u * at, 6);
+				one[19] = '+';
+				one[20] = 0;
+				if (s_pl && s_pl->ours(one) == 1)
+					*color = COLOR_RX;
 			}
-			if (r == 7u && k > 4u)
-				PutInt(Put(o, " +"), (int)(k - 4u));
 		}
 		break;
 	case 8:
@@ -1050,7 +1101,7 @@ static void row_main(unsigned r, char *b, uint16_t *color)
 			Put(b, "0 AGAIN: CLEAR ALL");
 			*color = COLOR_WARN;
 		} else {
-			Put(b, "MENU CHECK  0 CLEAR");
+			Put(b, s_pl ? "MENU MORE  * COUNTIES" : "MENU CHECK  0 CLEAR");
 			*color = COLOR_DIM;
 		}
 	}
@@ -1208,7 +1259,9 @@ static void sim(void)                    /* the emulator has no Timer 1 interrup
 
 static AppsResult_t tick(bool full)
 {
-	if (full)
+	if (full && s_pick)                  /* the screen was used by the system: from the start */
+		s_pl->pick();
+	else if (full)
 		frame();
 	if (!s_on)
 		return APPS_STAY;
@@ -1219,14 +1272,22 @@ static AppsResult_t tick(bool full)
 		let_go();                        /* the system opened its sound output anew */
 	check();
 	listen();
-	if (s_dirty && !s_tone && !s_cap_on && !s_rec && s_n - s_tone_end > 6u * 8000u)
+	if (s_dirty && !s_tone && !s_cap_on && !s_rec && s_n - s_tone_end > 6u * 8000u) {
+		if (s_b->m.best[0] && sure(&s_b->m) && !s_old)
+			(void)known_already(s_b->m.best, true);
 		store();
-	draw();
+	}
+	if (s_pick)
+		s_pl->pick_draw();
+	else
+		draw();
 	return APPS_STAY;
 }
 
 static AppsResult_t key(KEY_Code_t k)
 {
+	if (s_on && pick_takes(k, frame))
+		return APPS_STAY;
 	if (k == KEY_ACT_EXIT) {
 		if (!s_page || !s_on)
 			return APPS_EXIT;
@@ -1258,6 +1319,7 @@ static void enter(void)
 {
 	void *spare;
 
+	lists_find();
 	s_mean16 = (REST - 512) * 16 * 1024;
 	s_ask = s_next = gAppsUptimeMs;
 	APP_HoldSaves(true);
@@ -1316,6 +1378,7 @@ USER_APP_RX("SAME DECODER", enter, key, tick, leave,
             "UP    NEXT CHANNEL\n"
             "DOWN  PREV CHANNEL\n"
             "0     CLEAR (TWICE)\n"
+            "*     COUNTIES\n"
             "EXIT  CLOSE APP\n"
             "GREEN: VERIFIED BY\n2 MATCHING BURSTS\n"
             "OR A COMBINED DECODE");

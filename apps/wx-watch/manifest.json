@@ -1,10 +1,10 @@
 {
   "name": "WX WATCH",
   "title": "WX Watch",
-  "version": "0.4",
+  "version": "0.5",
   "author": "@FiFoFree",
   "category": "Digital",
-  "description": "Stays on your channel, looks in on a NOAA weather channel every few seconds, and alarms for alerts, from any county unless you set yours in the source. Receive only.",
+  "description": "Stays on your channel, looks in on a NOAA weather channel every few seconds, and alarms for alerts, from every county, or from up to nine you choose with * when the radio runs the SWITCHBOARD 15 firmware patch. Receive only.",
   "system": "1.0.28",
   "needs": "WIRE_Start",
   "warning": "Experimental. Do not rely on it for your safety. Never tried on a radio.",
