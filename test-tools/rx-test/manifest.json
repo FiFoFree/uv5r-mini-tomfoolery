@@ -1,0 +1,10 @@
+{
+  "name": "RX TEST",
+  "title": "RX Test",
+  "version": "0.2",
+  "author": "@FiFoFree",
+  "category": "Tools",
+  "description": "Shows what the radio chip says about the signal it is receiving. Receive only.",
+  "system": "1.0.26",
+  "source": "rx-test.c"
+}

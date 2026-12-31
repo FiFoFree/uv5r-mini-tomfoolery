@@ -1,0 +1,11 @@
+{
+  "name": "KEY SOUNDS",
+  "title": "Key Sounds",
+  "version": "1.2",
+  "author": "@FiFoFree",
+  "category": "Tools",
+  "description": "Tries out a sound of its own for each key, with a quiz on how well they tell apart. Changes nothing in the radio.",
+  "system": "1.0.28",
+  "source": "key-sounds.c",
+  "picture": "key-sounds.png"
+}

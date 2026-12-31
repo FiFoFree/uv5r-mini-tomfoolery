@@ -1,0 +1,9 @@
+{
+  "name": "MINI SAT",
+  "title": "Mini Sat",
+  "version": "4.0",
+  "author": "@FiFoFree",
+  "category": "Listen",
+  "description": "Follows up to 16 satellites with the Doppler shift, old beacons in USB as well as FM ones, and works out their passes. Lists and orbits are loaded with a PC program. Set your place and the time first. Receive only.",
+  "source": "mini-sat.c"
+}

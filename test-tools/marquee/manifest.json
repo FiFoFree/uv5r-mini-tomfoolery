@@ -1,0 +1,10 @@
+{
+  "name": "MARQUEE",
+  "title": "Marquee",
+  "version": "0.2",
+  "author": "@FiFoFree",
+  "category": "Tools",
+  "description": "Shows what a weather alert crawl could look like. A demo with made-up alerts: nothing is received or sent.",
+  "system": "1.0.28",
+  "source": "marquee.c"
+}

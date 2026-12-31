@@ -1,0 +1,10 @@
+{
+  "name": "SQUELCH CHK",
+  "title": "Squelch Check",
+  "version": "0.2",
+  "author": "@FiFoFree",
+  "category": "Tools",
+  "description": "Shows and records the noise meter with no signal, a scratchy one and a clear one. Receive only.",
+  "system": "1.0.27",
+  "source": "squelch-check.c"
+}

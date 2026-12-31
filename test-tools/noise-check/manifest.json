@@ -1,0 +1,11 @@
+{
+  "name": "NOISE CHECK",
+  "title": "Noise Check",
+  "version": "0.2",
+  "author": "@FiFoFree",
+  "category": "Tools",
+  "description": "Measures the empty-channel noise on VHF and UHF and compares it with the squelch limits. Receive only.",
+  "system": "1.0.27",
+  "source": "noise-check.c",
+  "picture": "noise-check.png"
+}

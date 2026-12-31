@@ -1,0 +1,10 @@
+{
+  "name": "ID SCANNER",
+  "title": "ID Scanner",
+  "version": "1.0",
+  "author": "@FiFoFree",
+  "category": "Listen",
+  "description": "Scans the channels in the radio and shows who is talking when a radio sends an ID (MDC1200, DTMF) or a tone. IDs can be named. Receive only.",
+  "system": "1.0.28",
+  "source": "id-scanner.c"
+}

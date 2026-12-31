@@ -1,0 +1,12 @@
+{
+  "name": "HISS CUT",
+  "title": "Hiss Cut",
+  "version": "0.3",
+  "author": "@FiFoFree",
+  "category": "Listen",
+  "description": "Turns the hiss down between the words, by the spectrum of the received sound. A test, everything is put back on EXIT.",
+  "system": "1.0.28",
+  "needs": "WIRE_Start",
+  "source": "hiss-cut.c",
+  "picture": "hiss-cut.png"
+}

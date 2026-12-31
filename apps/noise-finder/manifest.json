@@ -1,0 +1,11 @@
+{
+  "name": "NOISE FINDER",
+  "title": "Noise Finder",
+  "version": "0.2",
+  "author": "@FiFoFree",
+  "category": "Tools",
+  "description": "For walking up to whatever makes radio noise: eight bands at once, then a hunt screen with hotter and colder, a graph and ticks. Receive only.",
+  "system": "1.0.27",
+  "source": "noise-finder.c",
+  "picture": "noise-finder.png"
+}

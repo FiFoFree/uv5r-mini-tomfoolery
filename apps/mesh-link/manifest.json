@@ -1,0 +1,11 @@
+{
+  "name": "MESH LINK",
+  "title": "Mesh Link",
+  "version": "0.6",
+  "author": "@FiFoFree",
+  "category": "Bluetooth",
+  "description": "Keeps the radio connected over Bluetooth to a node running Meshtastic firmware while other apps are open: beeps for a new message, sends texts, gives the time and place to other apps. Not affiliated with or endorsed by the Meshtastic project. Meshtastic is a registered trademark of Meshtastic LLC.",
+  "needs": "BT_HciSend",
+  "warning": "Pairing needs the SWITCHBOARD firmware patch from this repository. What you write is sent by the node over LoRa.",
+  "source": "mesh-link.c"
+}

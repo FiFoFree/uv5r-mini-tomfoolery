@@ -1,0 +1,12 @@
+{
+  "name": "TONE OUT",
+  "title": "Tone Out",
+  "version": "0.3",
+  "author": "@FiFoFree",
+  "category": "Listen",
+  "description": "Learns the pager tones of fire and EMS dispatch on the current channel, keeps and names them, and alerts for the ones you pick. Receive only.",
+  "system": "1.0.28",
+  "needs": "WIRE_Start",
+  "warning": "Experimental. Do not rely on it for your safety. Never tried with real pager tones.",
+  "source": "tone-out.c"
+}

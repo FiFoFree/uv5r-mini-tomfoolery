@@ -1,0 +1,12 @@
+{
+  "name": "MINI MESH",
+  "title": "Mini Mesh",
+  "version": "1.3",
+  "author": "@FiFoFree",
+  "category": "Bluetooth",
+  "description": "Screens for a node running Meshtastic firmware: chats, all nodes with a compass to each, traceroute, writing. MESH LINK has to be installed too. Not affiliated with or endorsed by the Meshtastic project. Meshtastic is a registered trademark of Meshtastic LLC.",
+  "needs": "APP_AtBoot",
+  "warning": "Needs MESH LINK 0.4 or later and the SWITCHBOARD firmware patch from this repository. What you write is sent by the node over LoRa.",
+  "source": "mini-mesh.c",
+  "picture": "mini-mesh.png"
+}
