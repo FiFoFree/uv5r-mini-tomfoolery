@@ -43,7 +43,7 @@ For the test tools, use `https://github.com/FiFoFree/uv5r-mini-tomfoolery/tree/m
 | --- | --- | --- |
 | [SB HOME](apps/sb-home) | a home screen: 20 s of signal over the local noise, in dB, with a channel wheel | an earlier version on a radio, under its old name NEEDLE HOME; 0.8 on a PC and in the emulator |
 | [MINI SAT](apps/mini-sat) | follows up to 16 satellites, old beacons too, and works out the passes itself | an earlier version on a radio; loading lists only in the emulator |
-| [SAME DECODER](apps/same-decoder) | reads the headers of NOAA weather alerts | an earlier version read one real weekly test; since then PC only |
+| [SAME DECODER](apps/same-decoder) | reads the headers of NOAA weather alerts | an earlier version read one real weekly test; since then PC and emulator only |
 | [WX WATCH](apps/wx-watch) | looks in on a NOAA channel while you listen to another, and alarms | emulator |
 | [TONE OUT](apps/tone-out) | learns fire and EMS pager tones and alerts for the ones you pick | emulator |
 | [ID SCANNER](apps/id-scanner) | scans your channels and shows who is talking, when a radio sends an ID | emulator |
@@ -100,9 +100,9 @@ Only one of the two can run in the background at a time; the radio asks before i
   (`017031`, `TOR`), and repeats sound again. To make WX WATCH only yours there, put your FIPS code in `HERE` in
   [wx-watch.c](apps/wx-watch/wx-watch.c) and install it from the Make an app page.
 - **Bluetooth** on at the same time can disturb the apps that listen to the received sound.
-- **AUDIO SCOPE 0.3 can restart the radio** on SWITCHBOARD when an app such as TONE OUT 0.4 or WX WATCH 0.7 runs in the background. 0.4 fixes
-  that, so update it. SAME DECODER 0.7 and HISS CUT 0.3 read the sound in much the same way and may have the same fault; this is from
-  reading the code, not seen on a radio. Close background apps before you open those two.
+- **Older versions can restart the radio:** AUDIO SCOPE before 0.4, SAME DECODER before 0.8 and HISS CUT before 0.4, when opened on
+  SWITCHBOARD while an app such as TONE OUT 0.4 or WX WATCH 0.7 runs in the background. The versions here fix that, so update them. The
+  fix has only been tried in the emulator.
 - **MESH LINK** takes the node's one Bluetooth connection, and messages it reads no longer go to your phone. MESH LINK and MINI MESH go in
   pairs, so update both. What you write goes out over the node's own radio; whether it is encrypted depends on the channel.
 

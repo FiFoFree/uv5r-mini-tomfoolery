@@ -25,7 +25,7 @@
 void *malloc(size_t n);
 void  free(void *p);
 
-#define APP_VERSION "0.3"
+#define APP_VERSION "0.4"
 #define APP_SYSTEM  "1.0.28"
 #define APP_NEEDS   "WIRE_Start"
 
@@ -49,15 +49,22 @@ void  free(void *p);
 
 typedef struct { int16_t ring[RING]; int32_t re[N], im[N]; } Mem_t;
 
-static Mem_t   *s_m;
 static bool     s_on;
 static uint32_t s_was_drv, s_was_mux, s_was1, s_was2, s_was3;
 static uint8_t  s_was_p33;
 static const char *s_why;
-static int16_t  s_fir[64];
-static uint8_t  s_fir_at, s_third;
-static int16_t  s_last;
-static volatile uint32_t s_w;            /* 8 kHz samples written */
+
+/* All that the interrupt uses. While an app in the background runs, the system puts that app's variables where the first
+ * bytes of this app's are, 256 at most (BG_RAM, app/app.c), and the interrupt comes then too and would write into them.
+ * So nothing of the interrupt's is in the first 256 bytes: they stay empty. */
+static struct {
+	uint8_t  not_mine[256];
+	Mem_t   *m;
+	int16_t  fir[64];
+	uint8_t  fir_at, third;
+	int16_t  last;
+	volatile uint32_t w;                 /* 8 kHz samples written */
+} irq;
 
 /* 63 taps, flat to 3.5 kHz, 38 dB down at 4.5 kHz and 60 at 5; half of them, the last is the middle */
 static const int16_t FIR[32] = {
@@ -81,21 +88,21 @@ static void tap(const int16_t *x, uint32_t n)
 	if (!good)
 		sar_point();
 	for (uint32_t i = 0; i < n; i++) {
-		int16_t v = good ? x[i] : s_last;
+		int16_t v = good ? x[i] : irq.last;
 
-		s_last = v;
-		s_fir[s_fir_at] = v;
-		s_fir_at = (uint8_t)((s_fir_at + 1u) & 63u);
-		if (++s_third == 3u) {
-			unsigned a = s_fir_at + 1u, b = s_fir_at + 63u;   /* the oldest and the newest of the 63 */
+		irq.last = v;
+		irq.fir[irq.fir_at] = v;
+		irq.fir_at = (uint8_t)((irq.fir_at + 1u) & 63u);
+		if (++irq.third == 3u) {
+			unsigned a = irq.fir_at + 1u, b = irq.fir_at + 63u;   /* the oldest and the newest of the 63 */
 			int32_t y = 0;
 
-			s_third = 0;
+			irq.third = 0;
 			for (unsigned k = 0; k < 31u; k++, a++, b--)
-				y += FIR[k] * (s_fir[a & 63u] + s_fir[b & 63u]);
-			y += FIR[31] * s_fir[a & 63u];
-			s_m->ring[s_w % RING] = (int16_t)(y >> 15);
-			s_w++;
+				y += FIR[k] * (irq.fir[a & 63u] + irq.fir[b & 63u]);
+			y += FIR[31] * irq.fir[a & 63u];
+			irq.m->ring[irq.w % RING] = (int16_t)(y >> 15);
+			irq.w++;
 		}
 	}
 }
@@ -117,9 +124,9 @@ static bool input_start(void)
 		s_why = "AUDIO OUTPUT IN USE";
 		return false;
 	}
-	s_last = (int16_t)((REST - 512) * 16);
+	irq.last = (int16_t)((REST - 512) * 16);
 	for (unsigned i = 0; i < 64u; i++)
-		s_fir[i] = s_last;
+		irq.fir[i] = irq.last;
 	if (!WIRE_Start(tap)) {
 		s_why = "AUDIO INPUT IN USE";
 		return false;
@@ -183,18 +190,18 @@ static unsigned db16(uint32_t p)         /* 10 log10(p) * 16, within 0.3 dB */
 static uint32_t s_r;                     /* where the next transform starts */
 static uint16_t s_band[BANDS];           /* dB * 16, as it would be without the cut */
 
-static void transform(void)              /* s_m->ring from s_r on, into the bands */
+static void transform(void)              /* irq.m->ring from s_r on, into the bands */
 {
-	int32_t *re = s_m->re, *im = s_m->im, mean = 0;
+	int32_t *re = irq.m->re, *im = irq.m->im, mean = 0;
 
 	for (unsigned i = 0; i < N; i++)
-		mean += s_m->ring[(s_r + i) % RING];
+		mean += irq.m->ring[(s_r + i) % RING];
 	mean /= (int32_t)N;
 	for (unsigned i = 0; i < N; i++) {
 		unsigned j = 0;
 		for (unsigned b = 0; b < 8u; b++)
 			j |= (i >> b & 1u) << (7u - b);
-		re[j] = ((s_m->ring[(s_r + i) % RING] - mean) * ((16384 - sine(i + 64u)) / 2)) >> 11;   /* Hann, times 8 */
+		re[j] = ((irq.m->ring[(s_r + i) % RING] - mean) * ((16384 - sine(i + 64u)) / 2)) >> 11;   /* Hann, times 8 */
 		im[j] = 0;
 	}
 	for (unsigned len = 2; len <= N; len *= 2u)
@@ -282,7 +289,7 @@ static void cut_to(unsigned c)
 	s_cut = (uint8_t)c;
 	put();
 	s_log_at = (uint8_t)((s_log_at + 1u) % 8u);
-	s_log[s_log_at].at = s_w;
+	s_log[s_log_at].at = irq.w;
 	s_log[s_log_at].cut = s_cut;
 }
 
@@ -417,7 +424,7 @@ static bool is_open(void) { return RADIO_State() == RADIO_RX_OPEN; }
 static uint16_t s_late;                  /* how often that happened */
 static bool next(void)                   /* the next transform, if its sound is there */
 {
-	uint32_t w = s_w;
+	uint32_t w = irq.w;
 
 	if (w - s_r > RING - 32u) {          /* a tick took too long: what was overwritten is left out */
 		s_r = w - N;
@@ -445,11 +452,11 @@ static void work(void)
 		s_heard = 0;
 		s_up = WAIT;
 		cut_to(0);
-		s_r = s_w;
+		s_r = irq.w;
 		s_new = true;
 	}
 	if (!open) {
-		s_r = s_w;
+		s_r = irq.w;
 		return;
 	}
 	for (unsigned n = 0; n < 3u && next(); n++) {
@@ -673,12 +680,12 @@ static void enter(void)
 	for (unsigned i = 0; i < 5u; i++)
 		s_own[i] = s_is[i] = BK4819_ReadRegister(REGS[i]);
 	s_base = BK4819_ReadRegister(GAIN);
-	s_m = (Mem_t *)malloc(sizeof *s_m);
-	if (!s_m) {
+	irq.m = (Mem_t *)malloc(sizeof *irq.m);
+	if (!irq.m) {
 		s_why = "NOT ENOUGH MEMORY";
 		return;
 	}
-	memset(s_m, 0, sizeof *s_m);
+	memset(irq.m, 0, sizeof *irq.m);
 	if (input_start())
 		settings();
 }
@@ -692,9 +699,9 @@ static void leave(void)
 		settings();
 	}
 	input_stop();
-	if (s_m)
-		free(s_m);
-	s_m = 0;
+	if (irq.m)
+		free(irq.m);
+	irq.m = 0;
 }
 
 static AppsResult_t key(KEY_Code_t k)
@@ -725,7 +732,7 @@ static AppsResult_t key(KEY_Code_t k)
 			s_run = true;
 			s_step = s_done = 0;
 			s_late = 0;
-			s_r = s_w;
+			s_r = irq.w;
 			test_set();
 			s_redraw = true;
 		}
@@ -769,8 +776,8 @@ static void sim(void)                    /* the emulator has no Timer 1 interrup
 		v *= 16;
 		for (unsigned k = 0; k < s_cut; k++)
 			v = v * 975 / 1024;          /* the gain acts on what is heard */
-		s_m->ring[s_w % RING] = (int16_t)(v + (REST - 512) * 16);
-		s_w++;
+		irq.m->ring[irq.w % RING] = (int16_t)(v + (REST - 512) * 16);
+		irq.w++;
 	}
 	done = gAppsUptimeMs;
 }

@@ -24,6 +24,8 @@
  * 0.7: with SWITCHBOARD 15 every county, marine zone and alert is named, * chooses the owner's counties (shown in green here and
  * used by WX WATCH), and a confirmed alert is handed to the system.
  *
+ * 0.8: an app in the background (TONE OUT, WX WATCH) and the sampler no longer share memory (see irq): it could restart the radio.
+ *
  *   MENU  the input check      UP DOWN  next, last channel      * counties      0 twice  clear      EXIT  leave
  *
  * Built with, and in part taken from, Open UV-5R Mini: https://github.com/MegaTheLEGEND/Open-UV5R-Mini */
@@ -36,7 +38,7 @@
 #include "platform/jl_sdk/bt_le.h"
 #include "platform/jl_sdk/fmrx.h"
 
-#define APP_VERSION "0.7"
+#define APP_VERSION "0.8"
 #define APP_SYSTEM  "1.0.28"
 #define APP_NEEDS   "WIRE_Start"
 
@@ -528,15 +530,24 @@ static void core_reset(void)             /* s_b is there */
 #define CHECK    11000u                  /* samples in one check of the input: nearly half a second */
 typedef struct { int32_t sum; uint32_t sq; uint16_t n, lo, hi, rest; } Check_t;   /* sum and sq: from rest */
 
-static int16_t  s_fir[64];
-static uint8_t  s_fir_at, s_third;
-static int16_t  s_last;
-static volatile uint32_t s_w;            /* 8 kHz samples written */
-static Check_t  s_chk;                   /* being added up, in the interrupt */
-static volatile Check_t s_done;          /* the last whole one */
-static volatile bool s_chk_new, s_chk_reset;
-static uint8_t  s_run;                   /* equal readings in a row */
-static volatile uint32_t s_gaps;         /* stretches the sampler missed */
+
+/* All that the interrupt uses. While an app in the background runs, the system puts that app's variables where the first
+ * bytes of this app's are, 256 at most (BG_RAM, app/app.c), and the interrupt comes then too and would write into them.
+ * So nothing of the interrupt's is in the first 256 bytes: they stay empty. */
+static struct {
+	uint8_t  not_mine[256];
+	Big_t   *ring;                       /* = s_b */
+	int16_t  fir[64];
+	uint8_t  fir_at, third;
+	int16_t  last;
+	volatile uint32_t w;                 /* 8 kHz samples written */
+	Check_t  chk;                        /* being added up, in the interrupt */
+	volatile Check_t done;               /* the last whole one */
+	volatile bool chk_new, chk_reset;
+	uint8_t  run;                        /* equal readings in a row */
+	volatile uint32_t gaps;              /* stretches the sampler missed */
+	volatile uint32_t turns;             /* times the battery reading had taken the converter away */
+} irq;
 
 /* 63 taps, flat to 3.5 kHz, 38 dB down at 4.5 kHz and 60 at 5; half of them, the last is the middle */
 static const int16_t FIR[32] = {
@@ -550,48 +561,48 @@ static const int16_t FIR[32] = {
  * one and the rest level goes in: that is no tone at all, so the bit is judged by what was heard of it. */
 static void feed(const int16_t *x, uint32_t n, bool good)
 {
-	int16_t level = (int16_t)(((int)s_chk.rest - 512) * 16);
+	int16_t level = (int16_t)(((int)irq.chk.rest - 512) * 16);
 
-	if (s_chk_reset) {
-		s_chk_reset = false;
-		s_chk = (Check_t){ 0, 0, 0, 1023, 0, s_chk.rest ? s_chk.rest : REST };
-		level = (int16_t)(((int)s_chk.rest - 512) * 16);
+	if (irq.chk_reset) {
+		irq.chk_reset = false;
+		irq.chk = (Check_t){ 0, 0, 0, 1023, 0, irq.chk.rest ? irq.chk.rest : REST };
+		level = (int16_t)(((int)irq.chk.rest - 512) * 16);
 	}
 	for (uint32_t i = 0; i < n; i++) {
 		int16_t v = x[i];
-		int step = v / 16 + 512, d = step - s_chk.rest;
+		int step = v / 16 + 512, d = step - irq.chk.rest;
 
 		if (good) {
-			s_chk.sum += d;
-			s_chk.sq += (uint32_t)(d * d);
-			s_chk.lo = step < s_chk.lo ? (uint16_t)step : s_chk.lo;
-			s_chk.hi = step > s_chk.hi ? (uint16_t)step : s_chk.hi;
-			s_chk.n++;
+			irq.chk.sum += d;
+			irq.chk.sq += (uint32_t)(d * d);
+			irq.chk.lo = step < irq.chk.lo ? (uint16_t)step : irq.chk.lo;
+			irq.chk.hi = step > irq.chk.hi ? (uint16_t)step : irq.chk.hi;
+			irq.chk.n++;
 		}
-		s_run = v == s_last && good ? (uint8_t)(s_run < 200u ? s_run + 1u : s_run) : 0;
-		s_last = v;
-		if (s_run == 3u) {               /* the ones before it too, but the first: that was a reading */
-			s_fir[(s_fir_at - 1u) & 63u] = s_fir[(s_fir_at - 2u) & 63u] = level;
-			s_gaps++;
+		irq.run = v == irq.last && good ? (uint8_t)(irq.run < 200u ? irq.run + 1u : irq.run) : 0;
+		irq.last = v;
+		if (irq.run == 3u) {               /* the ones before it too, but the first: that was a reading */
+			irq.fir[(irq.fir_at - 1u) & 63u] = irq.fir[(irq.fir_at - 2u) & 63u] = level;
+			irq.gaps++;
 		}
-		s_fir[s_fir_at] = !good || s_run >= 3u ? level : v;
-		s_fir_at = (uint8_t)((s_fir_at + 1u) & 63u);
-		if (++s_third == 3u) {
-			unsigned a = s_fir_at + 1u, b = s_fir_at + 63u;   /* the oldest and the newest of the 63 */
+		irq.fir[irq.fir_at] = !good || irq.run >= 3u ? level : v;
+		irq.fir_at = (uint8_t)((irq.fir_at + 1u) & 63u);
+		if (++irq.third == 3u) {
+			unsigned a = irq.fir_at + 1u, b = irq.fir_at + 63u;   /* the oldest and the newest of the 63 */
 			int32_t y = 0;
 
-			s_third = 0;
+			irq.third = 0;
 			for (unsigned k = 0; k < 31u; k++, a++, b--)
-				y += FIR[k] * (s_fir[a & 63u] + s_fir[b & 63u]);
-			y += FIR[31] * s_fir[a & 63u];
-			s_b->ring[s_w % RING] = (int16_t)(y >> 15);
-			s_w++;
+				y += FIR[k] * (irq.fir[a & 63u] + irq.fir[b & 63u]);
+			y += FIR[31] * irq.fir[a & 63u];
+			irq.ring->ring[irq.w % RING] = (int16_t)(y >> 15);
+			irq.w++;
 		}
 	}
-	if (s_chk.n >= CHECK) {
-		s_done = s_chk;
-		s_chk = (Check_t){ 0, 0, 0, 1023, 0, (uint16_t)(s_chk.rest + s_chk.sum / s_chk.n) };
-		s_chk_new = true;
+	if (irq.chk.n >= CHECK) {
+		irq.done = irq.chk;
+		irq.chk = (Check_t){ 0, 0, 0, 1023, 0, (uint16_t)(irq.chk.rest + irq.chk.sum / irq.chk.n) };
+		irq.chk_new = true;
 	}
 }
 
@@ -704,7 +715,6 @@ static bool     s_on;
 static uint32_t s_was_drv, s_was_mux, s_was1, s_was2, s_was3;
 static uint8_t  s_was_p33;
 static const char *s_why;
-static volatile uint32_t s_turns;        /* times the battery reading had taken the converter away */
 static void sar_point(void)
 {
 	SAR_CON = WORD15;
@@ -720,7 +730,7 @@ static void tap(const int16_t *x, uint32_t n)
 
 	if (!good) {
 		sar_point();
-		s_turns++;
+		irq.turns++;
 	}
 	feed(x, n, good);
 }
@@ -742,10 +752,11 @@ static bool input_start(void)
 		s_why = "AUDIO OUTPUT IN USE";
 		return false;
 	}
-	s_last = (int16_t)((REST - 512) * 16);
+	irq.ring = s_b;
+	irq.last = (int16_t)((REST - 512) * 16);
 	for (unsigned i = 0; i < 64u; i++)
-		s_fir[i] = s_last;
-	s_chk_reset = true;
+		irq.fir[i] = irq.last;
+	irq.chk_reset = true;
 	if (!WIRE_Start(tap)) {
 		s_why = "AUDIO INPUT IN USE";
 		return false;
@@ -802,10 +813,10 @@ static void check(void)
 	Check_t c;
 	int32_t mean;
 
-	if (!s_chk_new)
+	if (!irq.chk_new)
 		return;
-	s_chk_new = false;
-	c = s_done;
+	irq.chk_new = false;
+	c = irq.done;
 	mean = c.sum / (int32_t)c.n;
 	s_noise = (uint8_t)((s_noise + (BK4819_ReadRegister(0x65) & 0x7Fu) + 1u) / 2u);
 	if (mean < -8 || mean > 8)           /* it rests elsewhere than thought: the next one is taken from there */
@@ -866,13 +877,13 @@ static void tune(void)
 	RADIO_ProbeListen(s_freq);           /* parked there, wide, with the squelch open */
 	s_noise = 60;
 	s_swing = s_top = 0;
-	s_chk_reset = true;
-	s_chk_new = false;
+	irq.chk_reset = true;
+	irq.chk_new = false;
 }
 
 static void listen(void)
 {
-	uint32_t w = s_w;
+	uint32_t w = irq.w;
 
 	if (w - s_n > RING - PRE_N) {        /* a tick took too long: what was overwritten is left out */
 		s_lost += w - s_n;
@@ -972,7 +983,7 @@ static uint16_t hears(char *o)           /* the line that says whether it works 
 
 static void row_check(unsigned r, char *b, uint16_t *color)
 {
-	Check_t c = s_done;
+	Check_t c = irq.done;
 	char *o = b;
 
 	switch (r) {
@@ -991,7 +1002,7 @@ static void row_check(unsigned r, char *b, uint16_t *color)
 		*color = c.n && (c.lo < 4u || c.hi > 1019u) ? COLOR_WARN : COLOR_TEXT;
 		break;
 	case 6: PutInt(Put(o, "NOISE         "), s_noise); break;
-	case 1: PutInt(Put(o, "GAPS          "), (int)(s_gaps % 1000000u)); *color = COLOR_DIM; break;
+	case 1: PutInt(Put(o, "GAPS          "), (int)(irq.gaps % 1000000u)); *color = COLOR_DIM; break;
 	case 7:
 		o = PutInt(Put(o, "LOST          "), (int)(s_lost / 8u % 100000u));
 		Put(o, " MS");
@@ -1200,12 +1211,12 @@ static bool mon(const char *a)
 	o = PutInt(Put(b, "@input swing "), s_swing);
 	o = PutInt(Put(o, " most "), s_top);
 	o = PutInt(Put(o, " noise "), s_noise);
-	o = PutInt(Put(o, " rest "), s_done.rest);
-	o = PutInt(Put(o, " lo "), s_done.lo);
-	o = PutInt(Put(o, " hi "), s_done.hi);
-	o = PutInt(Put(o, " turns "), (int)s_turns);
+	o = PutInt(Put(o, " rest "), irq.done.rest);
+	o = PutInt(Put(o, " lo "), irq.done.lo);
+	o = PutInt(Put(o, " hi "), irq.done.hi);
+	o = PutInt(Put(o, " turns "), (int)irq.turns);
 	o = PutInt(Put(o, " lost "), (int)s_lost);
-	PutInt(Put(o, " gaps "), (int)s_gaps);
+	PutInt(Put(o, " gaps "), (int)irq.gaps);
 	send(b);
 	o = PutInt(Put(b, "@tones ms "), (int)s_tone_total);
 	o = PutInt(Put(o, " now_ms "), (int)s_time);

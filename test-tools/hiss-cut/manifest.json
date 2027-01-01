@@ -1,7 +1,7 @@
 {
   "name": "HISS CUT",
   "title": "Hiss Cut",
-  "version": "0.3",
+  "version": "0.4",
   "author": "@FiFoFree",
   "category": "Listen",
   "description": "Turns the hiss down between the words, by the spectrum of the received sound. A test, everything is put back on EXIT.",
