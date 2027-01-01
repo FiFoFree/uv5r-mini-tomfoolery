@@ -20,7 +20,7 @@
 void *malloc(size_t n);
 void  free(void *p);
 
-#define APP_VERSION "0.3"
+#define APP_VERSION "0.4"
 #define APP_SYSTEM  "1.0.28"
 #define APP_NEEDS   "WIRE_Start"
 
@@ -57,20 +57,27 @@ typedef struct {
 
 typedef struct { int32_t sum; uint32_t sq; uint16_t n, lo, hi, rest; } Check_t;   /* sum and sq: from rest */
 
-static Mem_t   *s_m;
 static bool     s_on;
 static uint8_t  s_way;                   /* 0: switch 21 off, 1: both */
 static uint32_t s_was_drv, s_was_mux, s_was1, s_was2, s_was3;
 static uint8_t  s_was_p33;
 static const char *s_why;
-static int16_t  s_fir[64];
-static uint8_t  s_fir_at, s_third;
-static int16_t  s_last;
-static volatile uint32_t s_w;            /* 8 kHz samples written */
-static volatile uint32_t s_turns;        /* times the battery reading had taken the converter away */
-static Check_t  s_chk;                   /* being added up, in the interrupt */
-static volatile Check_t s_done;          /* the last whole one */
-static volatile bool s_chk_new, s_chk_reset;
+
+/* All that the interrupt uses. While an app in the background runs, the system puts that app's variables where the first
+ * bytes of this app's are, 256 at most (BG_RAM, app/app.c), and the interrupt comes then too: 0.3 wrote its samples into
+ * TONE OUT's pointers, and the radio restarted. So nothing of the interrupt's is in the first 256 bytes: they stay empty. */
+static struct {
+	uint8_t  not_mine[256];
+	Mem_t   *m;
+	int16_t  fir[64];
+	uint8_t  fir_at, third;
+	int16_t  last;
+	volatile uint32_t w;                 /* 8 kHz samples written */
+	volatile uint32_t turns;             /* times the battery reading had taken the converter away */
+	Check_t  chk;                        /* being added up, in the interrupt */
+	volatile Check_t done;               /* the last whole one */
+	volatile bool chk_new, chk_reset;
+} s;
 
 /* 63 taps, flat to 3.5 kHz, 38 dB down at 4.5 kHz and 60 at 5; half of them, the last is the middle */
 static const int16_t FIR[32] = {
@@ -93,42 +100,42 @@ static void tap(const int16_t *x, uint32_t n)
 
 	if (!good) {
 		sar_point();
-		s_turns++;
+		s.turns++;
 	}
-	if (s_chk_reset) {
-		s_chk_reset = false;
-		s_chk = (Check_t){ 0, 0, 0, 1023, 0, s_chk.rest ? s_chk.rest : REST };
+	if (s.chk_reset) {
+		s.chk_reset = false;
+		s.chk = (Check_t){ 0, 0, 0, 1023, 0, s.chk.rest ? s.chk.rest : REST };
 	}
 	for (uint32_t i = 0; i < n; i++) {
-		int16_t v = good ? x[i] : s_last;
-		int step = v / 16 + 512, d = step - s_chk.rest;
+		int16_t v = good ? x[i] : s.last;
+		int step = v / 16 + 512, d = step - s.chk.rest;
 
-		s_last = v;
-		s_fir[s_fir_at] = v;
-		s_fir_at = (uint8_t)((s_fir_at + 1u) & 63u);
+		s.last = v;
+		s.fir[s.fir_at] = v;
+		s.fir_at = (uint8_t)((s.fir_at + 1u) & 63u);
 		if (good) {
-			s_chk.sum += d;
-			s_chk.sq += (uint32_t)(d * d);
-			s_chk.lo = step < s_chk.lo ? (uint16_t)step : s_chk.lo;
-			s_chk.hi = step > s_chk.hi ? (uint16_t)step : s_chk.hi;
-			s_chk.n++;
+			s.chk.sum += d;
+			s.chk.sq += (uint32_t)(d * d);
+			s.chk.lo = step < s.chk.lo ? (uint16_t)step : s.chk.lo;
+			s.chk.hi = step > s.chk.hi ? (uint16_t)step : s.chk.hi;
+			s.chk.n++;
 		}
-		if (++s_third == 3u) {
-			unsigned a = s_fir_at + 1u, b = s_fir_at + 63u;   /* the oldest and the newest of the 63 */
+		if (++s.third == 3u) {
+			unsigned a = s.fir_at + 1u, b = s.fir_at + 63u;   /* the oldest and the newest of the 63 */
 			int32_t y = 0;
 
-			s_third = 0;
+			s.third = 0;
 			for (unsigned k = 0; k < 31u; k++, a++, b--)
-				y += FIR[k] * (s_fir[a & 63u] + s_fir[b & 63u]);
-			y += FIR[31] * s_fir[a & 63u];
-			s_m->ring[s_w % RING] = (int16_t)(y >> 15);
-			s_w++;
+				y += FIR[k] * (s.fir[a & 63u] + s.fir[b & 63u]);
+			y += FIR[31] * s.fir[a & 63u];
+			s.m->ring[s.w % RING] = (int16_t)(y >> 15);
+			s.w++;
 		}
 	}
-	if (s_chk.n >= CHECK) {
-		s_done = s_chk;
-		s_chk = (Check_t){ 0, 0, 0, 1023, 0, (uint16_t)(s_chk.rest + s_chk.sum / s_chk.n) };
-		s_chk_new = true;
+	if (s.chk.n >= CHECK) {
+		s.done = s.chk;
+		s.chk = (Check_t){ 0, 0, 0, 1023, 0, (uint16_t)(s.chk.rest + s.chk.sum / s.chk.n) };
+		s.chk_new = true;
 	}
 }
 
@@ -149,10 +156,10 @@ static bool input_start(void)
 		s_why = "AUDIO OUTPUT IN USE";
 		return false;
 	}
-	s_last = (int16_t)((REST - 512) * 16);
+	s.last = (int16_t)((REST - 512) * 16);
 	for (unsigned i = 0; i < 64u; i++)
-		s_fir[i] = s_last;
-	s_chk_reset = true;
+		s.fir[i] = s.last;
+	s.chk_reset = true;
 	if (!WIRE_Start(tap)) {
 		s_why = "AUDIO INPUT IN USE";
 		return false;
@@ -223,18 +230,18 @@ static unsigned db16(uint32_t p)         /* 10 log10(p) * 16, within 0.3 dB */
 	return ((n * 16u + ((n >= 4u ? p >> (n - 4u) : p << (4u - n)) & 15u)) * 771u) >> 8;
 }
 
-static void transform(void)              /* s_m->ring from s_r on, into dB * 16 in s_m->re */
+static void transform(void)              /* s.m->ring from s_r on, into dB * 16 in s.m->re */
 {
-	int32_t *re = s_m->re, *im = s_m->im, mean = 0;
+	int32_t *re = s.m->re, *im = s.m->im, mean = 0;
 
 	for (unsigned i = 0; i < N; i++)
-		mean += s_m->ring[(s_r + i) % RING];
+		mean += s.m->ring[(s_r + i) % RING];
 	mean /= (int32_t)N;
 	for (unsigned i = 0; i < N; i++) {
 		unsigned j = 0;
 		for (unsigned b = 0; b < 8u; b++)
 			j |= (i >> b & 1u) << (7u - b);
-		re[j] = ((s_m->ring[(s_r + i) % RING] - mean) * ((16384 - sine(i + 64u)) / 2)) >> 11;   /* Hann, times 8 */
+		re[j] = ((s.m->ring[(s_r + i) % RING] - mean) * ((16384 - sine(i + 64u)) / 2)) >> 11;   /* Hann, times 8 */
 		im[j] = 0;
 	}
 	for (unsigned len = 2; len <= N; len *= 2u)
@@ -281,7 +288,7 @@ static void map_row(void)
 	uint8_t *p;
 
 	s_newest = (uint8_t)((s_newest + ROWS - 1u) % ROWS);
-	p = s_m->map[s_newest];
+	p = s.m->map[s_newest];
 	for (unsigned i = 0; i < COLS; i++) {
 		int v = ((int)(s_sum[i] / FRAMES) - (s_top - RANGE) * 16) / (RANGE * 16 / 16);
 		v = v < 0 ? 0 : v > 15 ? 15 : v;
@@ -294,7 +301,7 @@ static void map_row(void)
 
 static bool listen(void)                 /* true: there was a transform's worth of new sound */
 {
-	uint32_t w = s_w;
+	uint32_t w = s.w;
 
 	if (w - s_r > RING - 32u)
 		s_r = w - N;                     /* a tick took too long: what was overwritten is left out */
@@ -304,7 +311,7 @@ static bool listen(void)                 /* true: there was a transform's worth 
 	s_r += HOP;
 	s_fall = (uint8_t)((s_fall + 1u) % 4u);
 	for (unsigned i = 0; i < COLS; i++) {
-		int v = s_m->re[i], d = v - s_lvl[i];
+		int v = s.m->re[i], d = v - s_lvl[i];
 		s_lvl[i] = (uint16_t)(s_lvl[i] + (d > 0 ? (d + 1) / 2 : d / 5));
 		s_sum[i] = (uint16_t)(s_sum[i] + v);
 		if (s_lvl[i] / 16u >= s_peak[i])
@@ -358,7 +365,7 @@ static void waterfall(void)
 
 	ST7735S_SetWindow(0, s_big ? B_TOP : F_TOP, COLS, (uint8_t)rows);
 	for (unsigned y = 0; y < rows; y++) {
-		const uint8_t *r = s_m->map[(s_newest + y) % ROWS];
+		const uint8_t *r = s.m->map[(s_newest + y) % ROWS];
 		for (unsigned x = 0; x < COLS; x += 2u) {
 			ST7735S_PushPixel(COLOR[r[x / 2u] & 15u]);
 			ST7735S_PushPixel(COLOR[r[x / 2u] >> 4]);
@@ -441,13 +448,13 @@ static void check(void)                  /* the input's swing, twice a second */
 
 	if (is_open() != s_was_open) {
 		s_was_open = !s_was_open;
-		s_chk_reset = true;
-		s_chk_new = false;
+		s.chk_reset = true;
+		s.chk_new = false;
 	}
-	if (!s_chk_new)
+	if (!s.chk_new)
 		return;
-	s_chk_new = false;
-	c = s_done;
+	s.chk_new = false;
+	c = s.done;
 	mean = c.sum / (int32_t)c.n;
 	if (mean < -8 || mean > 8)           /* it rests elsewhere than thought: the next one is taken from there */
 		return;
@@ -468,7 +475,7 @@ static char *tenths(char *o, uint16_t v)
 static void page(void)
 {
 	char b[40], *o;
-	Check_t c = s_done;
+	Check_t c = s.done;
 	bool heard = s_loud > 30u && s_loud > 3u * s_quiet;
 
 	Print(0, !s_loud ? "=  OPEN SQUELCH" : heard ? "RECEIVER AUDIO OK" : "NO AUDIO DETECTED",
@@ -485,7 +492,7 @@ static void page(void)
 	if (c.n)
 		PutInt(Put(PutInt(o, c.lo), "-"), c.hi);
 	Print(5, b, c.n && (c.lo < 4u || c.hi > 1019u) ? COLOR_WARN : COLOR_TEXT);
-	PutInt(Put(b, "INPUT RESETS  "), (int)(s_turns % 10000u));
+	PutInt(Put(b, "INPUT RESETS  "), (int)(s.turns % 10000u));
 	Print(6, b, COLOR_DIM);
 	Print(8, s_way ? "5  MODE: BOTH OFF" : "5  MODE: 1 OFF (NRFB)", COLOR_DIM);
 	Print(9, "0  BACK", COLOR_DIM);
@@ -497,21 +504,21 @@ static void enter(void)
 	s_top = 66;
 	s_freq = APP_Vfo()->freq;
 	s_was_open = is_open();
-	s_m = (Mem_t *)malloc(sizeof *s_m);
-	if (!s_m) {
+	s.m = (Mem_t *)malloc(sizeof *s.m);
+	if (!s.m) {
 		s_why = "NOT ENOUGH MEMORY";
 		return;
 	}
-	memset(s_m, 0, sizeof *s_m);
+	memset(s.m, 0, sizeof *s.m);
 	(void)input_start();
 }
 
 static void leave(void)
 {
 	input_stop();
-	if (s_m)
-		free(s_m);
-	s_m = 0;
+	if (s.m)
+		free(s.m);
+	s.m = 0;
 }
 
 static AppsResult_t key(KEY_Code_t k)
@@ -542,7 +549,7 @@ static AppsResult_t key(KEY_Code_t k)
 			s_way = !s_way;
 			let_go();
 			s_loud = s_quiet = 0;
-			s_chk_reset = true;
+			s.chk_reset = true;
 			s_redraw = true;
 		}
 		return APPS_STAY;
@@ -622,11 +629,11 @@ static AppsResult_t tick(bool full)
 	if (APP_Vfo()->freq != s_freq) {
 		s_freq = APP_Vfo()->freq;
 		s_loud = 0;
-		s_chk_reset = true;
+		s.chk_reset = true;
 	}
 	check();
 	if (s_page || s_hold) {
-		s_r = s_w - (s_w < N ? s_w : N);
+		s_r = s.w - (s.w < N ? s.w : N);
 	} else {
 		for (unsigned n = 0; n < 3u && listen(); n++)
 			;

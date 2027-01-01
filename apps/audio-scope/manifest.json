@@ -1,7 +1,7 @@
 {
   "name": "AUDIO SCOPE",
   "title": "Audio Scope",
-  "version": "0.3",
+  "version": "0.4",
   "author": "@FiFoFree",
   "category": "Tools",
   "description": "A live spectrum and waterfall of the received sound, 0 to 4 kHz, with the strongest pitch in Hz. No wire needed.",

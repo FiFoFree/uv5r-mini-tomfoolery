@@ -47,7 +47,7 @@ For the test tools, use `https://github.com/FiFoFree/uv5r-mini-tomfoolery/tree/m
 | [WX WATCH](apps/wx-watch) | looks in on a NOAA channel while you listen to another, and alarms | emulator |
 | [TONE OUT](apps/tone-out) | learns fire and EMS pager tones and alerts for the ones you pick | emulator |
 | [ID SCANNER](apps/id-scanner) | scans your channels and shows who is talking, when a radio sends an ID | emulator |
-| [AUDIO SCOPE](apps/audio-scope) | live spectrum and waterfall of the received sound | an earlier version on a radio |
+| [AUDIO SCOPE](apps/audio-scope) | live spectrum and waterfall of the received sound | an earlier version on a radio; 0.4 in the emulator |
 | [NOISE FINDER](apps/noise-finder) | walk up to whatever makes radio noise | emulator |
 | [MESH LINK](apps/mesh-link) | keeps the radio connected to a node running Meshtastic firmware while other apps are open | radio |
 | [MINI MESH](apps/mini-mesh) | chats, nodes and writing on top of MESH LINK | radio, but not every feature |
@@ -100,6 +100,9 @@ Only one of the two can run in the background at a time; the radio asks before i
   (`017031`, `TOR`), and repeats sound again. To make WX WATCH only yours there, put your FIPS code in `HERE` in
   [wx-watch.c](apps/wx-watch/wx-watch.c) and install it from the Make an app page.
 - **Bluetooth** on at the same time can disturb the apps that listen to the received sound.
+- **AUDIO SCOPE 0.3 can restart the radio** on SWITCHBOARD when an app such as TONE OUT 0.4 or WX WATCH 0.7 runs in the background. 0.4 fixes
+  that, so update it. SAME DECODER 0.7 and HISS CUT 0.3 read the sound in much the same way and may have the same fault; this is from
+  reading the code, not seen on a radio. Close background apps before you open those two.
 - **MESH LINK** takes the node's one Bluetooth connection, and messages it reads no longer go to your phone. MESH LINK and MINI MESH go in
   pairs, so update both. What you write goes out over the node's own radio; whether it is encrypted depends on the channel.
 
