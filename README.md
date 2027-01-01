@@ -33,7 +33,8 @@ would exist. This is a hobby project of its own, not an official part of that on
    `https://github.com/FiFoFree/uv5r-mini-tomfoolery/tree/main/apps`
 3. Pick the apps you want and apply. They go into the radio's external flash and leave the firmware alone.
 
-For the test tools, use `https://github.com/FiFoFree/uv5r-mini-tomfoolery/tree/main/test-tools`.
+The test tools are in a folder of their own and don't show up with the link above. To see them too, add
+`https://github.com/FiFoFree/uv5r-mini-tomfoolery/tree/main/test-tools`. The plain link to the whole repository lists everything, test tools included.
 
 ## Apps
 
