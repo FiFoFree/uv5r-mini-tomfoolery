@@ -1,7 +1,7 @@
 {
   "name": "SB HOME",
   "title": "SB Home",
-  "version": "0.7",
+  "version": "0.8",
   "author": "@FiFoFree",
   "category": "Tools",
   "description": "A home screen: 20 seconds of signal over the local noise with the ratio in dB, a channel wheel or a tuning scale, and scan.",

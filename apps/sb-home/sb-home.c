@@ -24,7 +24,7 @@
 #include "driver/extflash.h"
 
 #define APP_HOME 1
-#define APP_VERSION "0.7"
+#define APP_VERSION "0.8"
 
 /* ---- generated: digits from Inter SemiBold (SIL Open Font License), the firmware's 9x12 letters */
 static const uint16_t DIG_S_AT[13] = { 0, 139, 227, 330, 450, 561, 671, 821, 896, 1043, 1182, 1206, 1232 };
@@ -551,8 +551,11 @@ static uint16_t s_in_ms;
 
 static void in_clear(void) { s_in_n = s_in_dot = 0; s_in_ms = 0; }
 
+static bool s_theirs;                    /* the note is a background app's */
+
 static void say(const char *t)
 {
+	s_theirs = false;
 	copy(s_note, t, sizeof s_note);
 	s_note_ms = 2000;
 }
@@ -1092,6 +1095,25 @@ static AppsResult_t key(KEY_Code_t k)
 	return APPS_STAY;
 }
 
+/* What an app in the background says (a page, a weather alert) is for the main screen's bottom line: this one is in its place. */
+typedef struct {                         /* app/ear.h of SWITCHBOARD 17; NULL on older systems */
+	uint16_t size, rev;
+	void    *listening[9];
+	const char *(*said)(uint16_t *color);
+} EarFeature_t;
+
+static void background_says(void)
+{
+	const EarFeature_t *e = (const EarFeature_t *)SYS_Feature(54557u, 2);
+	const char *t = e ? e->said(0) : 0;
+
+	if (t && (s_theirs || !s_note_ms)) {
+		say(t);
+		s_theirs = true;
+		s_note_ms = 400;
+	}
+}
+
 static AppsResult_t tick(bool full)
 {
 	RadioState_t st = RADIO_State();
@@ -1102,6 +1124,7 @@ static AppsResult_t tick(bool full)
 	scan_tick(st, full);
 	if (why)
 		say(why);
+	background_says();
 	if (s_note_ms)
 		s_note_ms = s_note_ms > ms ? (uint16_t)(s_note_ms - ms) : 0;
 	if (s_in_n && (s_in_ms = (uint16_t)(s_in_ms + ms)) >= 1500u) {   /* a pause sets it, once there is enough */

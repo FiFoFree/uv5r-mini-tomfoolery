@@ -41,7 +41,7 @@ For the test tools, use `https://github.com/FiFoFree/uv5r-mini-tomfoolery/tree/m
 
 | App | What it does | Tried |
 | --- | --- | --- |
-| [SB HOME](apps/sb-home) | a home screen: 20 s of signal over the local noise, in dB, with a channel wheel | radio, under its old name NEEDLE HOME |
+| [SB HOME](apps/sb-home) | a home screen: 20 s of signal over the local noise, in dB, with a channel wheel | an earlier version on a radio, under its old name NEEDLE HOME; 0.8 on a PC and in the emulator |
 | [MINI SAT](apps/mini-sat) | follows up to 16 satellites, old beacons too, and works out the passes itself | an earlier version on a radio; loading lists only in the emulator |
 | [SAME DECODER](apps/same-decoder) | reads the headers of NOAA weather alerts | an earlier version read one real weekly test; since then PC only |
 | [WX WATCH](apps/wx-watch) | looks in on a NOAA channel while you listen to another, and alarms | emulator |
@@ -55,10 +55,11 @@ For the test tools, use `https://github.com/FiFoFree/uv5r-mini-tomfoolery/tree/m
 [Test tools](test-tools), made to answer one question each: AUDIO BOOST, BEEP TEST, HISS CUT, KEY SOUNDS, LEVELER, MARQUEE, NOISE CHECK,
 RX TEST and SQUELCH CHECK. Most were tried on a radio in an earlier version; MARQUEE wasn't, and for RX TEST we have no note.
 
-## Apps for SWITCHBOARD 16
+## Apps for SWITCHBOARD 16 and later
 
-New versions of two apps that **need [SWITCHBOARD 16](firmware) and do nothing without it**. They are in a folder of their own, so the
-versions above stay as they are for every other firmware. **SWITCHBOARD 16 is on one real radio so far, without full test results. These
+New versions of two apps that **need [SWITCHBOARD](firmware) 16 or later and do nothing without it**. They are in a folder of their own, so the
+versions above stay as they are for every other firmware. **SWITCHBOARD 17 has only run on a PC and in an emulator. 16
+is on one real radio so far, without full test results. These
 versions of the two apps have only run on a PC and in an emulator.** How they do with a real alert or a real pager, and what listening
 in the background costs in battery, isn't known.
 
@@ -76,9 +77,13 @@ WX WATCH has two modes, under SETUP, MODE:
 
 TONE OUT with a WATCH frequency set can cut off the start of a call on your own channel.
 
-1. Put SWITCHBOARD 16 on the radio first. Use the cable: over Bluetooth, the web page refused one radio's update as too big.
+> **On SWITCHBOARD 16, they can't listen in the background while SB HOME is on the screen.** Their icon turns gray after a few seconds and
+> they miss alerts and pages. Build 17 fixes this. Until you have it, set *HOME APP* to *NORMAL* in the menu. With 17, SB HOME 0.8 also
+> shows what they report, such as a page or an alert.
+
+1. Put SWITCHBOARD 17 on the radio first. Use the cable: over Bluetooth, the web page refused one radio's update as too big.
 2. Open **[this link](https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=https%3A%2F%2Fgithub.com%2FFiFoFree%2Fuv5r-mini-tomfoolery%2Ftree%2Fmain%2Fswitchboard-16)**
-   and add the folder.
+   and add the folder. (It keeps the name `switchboard-16` so that links to it go on working.)
 3. If you added the main apps before, the Apps page keeps one card for each app and stays on the main version. On the cards of WX WATCH
    and TONE OUT, set *Source* to the one that ends in `switchboard-16`, then update. To go back, choose the other source.
 
@@ -109,7 +114,7 @@ were tried against a pretend radio or made-up sound, except `same_dump.py`, whic
 | [sat_update.py](pc/sat_update.py) | sets MINI SAT's clock and sends it fresh orbits |
 | [tone_out.py](pc/tone_out.py) | sets TONE OUT's clock, saves its pages and names them |
 | [same_dump.py](pc/same_dump.py) | saves what SAME DECODER heard |
-| [testlog.py](pc/testlog.py) | saves what WX WATCH 0.7 and TONE OUT 0.4 heard and decided; needs SWITCHBOARD 16 |
+| [testlog.py](pc/testlog.py) | saves what WX WATCH 0.7 and TONE OUT 0.4 heard and decided; needs SWITCHBOARD 16 or later |
 | [ao7_decode.py](pc/ao7_decode.py) | decodes the Morse telemetry of AO-7 from a recording |
 
 ## Meshtastic

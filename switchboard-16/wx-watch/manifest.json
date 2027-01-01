@@ -6,6 +6,6 @@
   "category": "Digital",
   "description": "Watches a NOAA weather channel in the background, either when the radio has been idle for a minute or all the time, and alarms for alerts from every county or from up to nine you choose. Receive only.",
   "system": "1.0.29b",
-  "warning": "Needs the SWITCHBOARD 16 firmware patch from this repository and does nothing without it. Experimental: this version has only run on a PC and in an emulator. Do not rely on it for your safety.",
+  "warning": "Needs SWITCHBOARD 16 or later, the firmware patch from this repository; use 17 with SB HOME. Does nothing without it. Experimental: this version has only run on a PC and in an emulator. Do not rely on it for your safety.",
   "source": "wx-watch.c"
 }
