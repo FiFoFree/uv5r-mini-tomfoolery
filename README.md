@@ -58,15 +58,25 @@ RX TEST and SQUELCH CHECK. Most were tried on a radio in an earlier version; MAR
 ## Apps for SWITCHBOARD 16
 
 New versions of two apps that **need [SWITCHBOARD 16](firmware) and do nothing without it**. They are in a folder of their own, so the
-versions above stay as they are for every other firmware. **SWITCHBOARD 16 and these two have only run on a PC and in an emulator, never
-on a real radio.** How they do with a real alert or a real pager, and what listening in the background costs in battery, isn't known.
+versions above stay as they are for every other firmware. **SWITCHBOARD 16 is on one real radio so far, without full test results. These
+versions of the two apps have only run on a PC and in an emulator.** How they do with a real alert or a real pager, and what listening
+in the background costs in battery, isn't known.
 
 | App | New | Tried |
 | --- | --- | --- |
-| [WX WATCH 0.6](switchboard-16/wx-watch) | goes on looking for alerts in the background while you use the radio, a SETUP page, a test log | PC and emulator |
+| [WX WATCH 0.7](switchboard-16/wx-watch) | watches for alerts in the background, a SETUP page with two modes, a test log | PC and emulator; 0.6 was used on a radio, where its checks chopped the sound of calls, which 0.7 is meant to cure |
 | [TONE OUT 0.4](switchboard-16/tone-out) | watches one frequency for pages in the background while you use another, a SETUP page, a test log | PC and emulator |
 
-1. Put SWITCHBOARD 16 on the radio first.
+WX WATCH has two modes, under SETUP, MODE:
+
+- **WHEN IDLE**, at first: it checks the weather channel every 2.5 s, but only after a minute without a call, a key or transmitting. While
+  the radio is busy, nobody watches for alerts.
+- **STAY ON WX**: the receiver stays on the weather channel, silent until an alert, so you don't hear your own channel. A key or PTT takes
+  the radio back, and it returns to the weather after 15 s without use.
+
+TONE OUT with a WATCH frequency set can cut off the start of a call on your own channel.
+
+1. Put SWITCHBOARD 16 on the radio first. Use the cable: over Bluetooth, the web page refused one radio's update as too big.
 2. Open **[this link](https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=https%3A%2F%2Fgithub.com%2FFiFoFree%2Fuv5r-mini-tomfoolery%2Ftree%2Fmain%2Fswitchboard-16)**
    and add the folder.
 3. If you added the main apps before, the Apps page keeps one card for each app and stays on the main version. On the cards of WX WATCH
@@ -99,7 +109,7 @@ were tried against a pretend radio or made-up sound, except `same_dump.py`, whic
 | [sat_update.py](pc/sat_update.py) | sets MINI SAT's clock and sends it fresh orbits |
 | [tone_out.py](pc/tone_out.py) | sets TONE OUT's clock, saves its pages and names them |
 | [same_dump.py](pc/same_dump.py) | saves what SAME DECODER heard |
-| [testlog.py](pc/testlog.py) | saves what WX WATCH 0.6 and TONE OUT 0.4 heard and decided; needs SWITCHBOARD 16 |
+| [testlog.py](pc/testlog.py) | saves what WX WATCH 0.7 and TONE OUT 0.4 heard and decided; needs SWITCHBOARD 16 |
 | [ao7_decode.py](pc/ao7_decode.py) | decodes the Morse telemetry of AO-7 from a recording |
 
 ## Meshtastic

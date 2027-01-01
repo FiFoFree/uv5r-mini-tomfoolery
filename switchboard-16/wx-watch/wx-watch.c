@@ -1,8 +1,9 @@
 /* WX WATCH: a background weather watch, receive only. For SWITCHBOARD 16 and later (Open-UV5R-Mini with background slots).
  *
- * The radio stays on its channel. Every 2.5 s it goes to a NOAA channel for about 0.15 s, with the speaker off, and looks for the
- * tones of a SAME header or the 1050 Hz alarm tone. When NOAA is silent it waits up to 1.15 s for the sound to come back, as the
- * silence may be the one between two headers. During a call it only looks for the 1050 Hz tone, every 6 s, or not at all (DURING CALLS).
+ * MODE WHEN IDLE: the radio stays on its channel, and after a minute without a call, a key or transmitting it goes to a NOAA channel
+ * every 2.5 s for about 0.15 s, with the speaker off, and looks for the tones of a SAME header or the 1050 Hz alarm tone. When NOAA is
+ * silent it looks four times within 1.5 s, as the silence may be the one between two headers. Never during a call.
+ * MODE STAY ON WX: the receiver stays on the NOAA channel, silent until an alert. A key or PTT takes it back; it returns after 15 s.
  * When it finds something it stays, reads the header, sounds an alarm for the chosen counties and plays the message. EXIT leaves it
  * running in the listening slot; any key ends the message then.
  *
@@ -16,7 +17,7 @@
 #include "app/userapp.h"
 #include "driver/bk4819.h"
 
-#define APP_VERSION "0.6"
+#define APP_VERSION "0.7"
 #define APP_SYSTEM  "1.0.29b"
 
 /* ------------------------------------------------------------------ the system's side: src/app/ear.h, tlog.h, slot.h of SWITCHBOARD */
@@ -89,7 +90,7 @@ typedef struct {                         /* kept */
 	char     what[4];                    /* the last alert's event */
 	uint8_t  toned, ours, sure, places;
 	uint32_t at;                         /* and when, ms watched */
-	uint8_t  nocalls, ch, spare[2];      /* new in 0.6: no checks during calls; the channel + 1, 0: the strongest */
+	uint8_t  nocalls, ch, stay, spare;   /* nocalls: of 0.6, not used; the channel + 1, 0: the strongest; stay: new in 0.7 */
 } Stats_t;
 
 /* All of it is in the listening slot's memory: an app in the background has only 256 bytes of its own, and they are exchanged with the
@@ -125,6 +126,10 @@ typedef struct {
 	uint8_t  ch, beeps;
 	bool     isnew;                      /* worth storing */
 	uint32_t key_at, saved_at, beep_at, said_at, told_at;
+	uint32_t used_at, hush, inuse;       /* hush: the tone after an alert that was no alarm, until then */
+	                                     /* the radio was last in use; ms of watching not done for that */
+	uint8_t  hits;                       /* STAY: looks in a row with the 1050 Hz tone */
+	bool     waits;
 	EarSound_t in;
 	/* the buffers */
 	int8_t   d[SOFT];
@@ -189,6 +194,8 @@ static Watch_t *s_b;
 #define s_key_at     (s_b->key_at)
 #define s_saved_at   (s_b->saved_at)
 #define s_beep_at    (s_b->beep_at)
+#define s_used_at    (s_b->used_at)
+#define s_waits      (s_b->waits)
 #define s_w          (s_b->in.w)
 
 static void hw_log(const char *line);    /* a line for the test log, 56 characters at most */
@@ -623,10 +630,14 @@ static unsigned kind_of(Look_t r, unsigned quiet)
 }
 /* =================================================================== the watch (no radio parts either) */
 #define EVERY    2500u                   /* ms from check to check */
+#define IDLE_MS  60000u                  /* WHEN IDLE: this long without a call, a key or transmitting */
+#define IDLE_ST  15000u                  /* STAY ON WX: back to the weather channel */
+#define RENEW    120000u                 /* the system lends the receiver for 3 minutes at most */
 #define EVERY_C  6000u                   /* in a call: only for the 1050 Hz tone, which lasts 8 s or more */
 #define SETTLE   320u                    /* samples at 8 kHz not believed after a change of frequency: 40 ms */
 #define WINDOW   800u                    /* looked at: 100 ms */
 #define AGAIN    960u                    /* and once more to be sure: 120 ms */
+#define RELOOK   4u
 #define DEAD     9200u                   /* the longest wait in dead air: 1.15 s */
 #define PLAY_MS  150000u
 
@@ -634,6 +645,8 @@ static bool hw_away(void);               /* to the NOAA channel, speaker off, th
 static bool hw_lost(void);               /* it was there, and the system has taken the receiver back */
 static void hw_home(void);               /* back to the radio's channel */
 static bool hw_busy(void);               /* a call on it */
+static bool hw_used(void);               /* a key, transmitting, a scan: the radio is in use */
+static void hw_kept(void);               /* the receiver is home: a moment to store */
 static unsigned hw_noise(void);          /* the chip's noise meter */
 static void hw_alarm(void);              /* begins the alarm; the machine goes on in ALARM until hw_alarming() is false */
 static bool hw_alarming(void);
@@ -642,7 +655,7 @@ static uint32_t hw_ms(void);
 static int  hw_ours(const char *h);      /* as is_ours(); -1: no county is chosen */
 static bool hw_known(const char *h, bool sure_);/* an alert the system had before */
 
-enum { HOME, CHECK, DEADAIR, SURE, CATCH, ALARM, PLAY };
+enum { HOME, CHECK, DEADAIR, SURE, STAY, CATCH, ALARM, PLAY };
 static unsigned quiet_line(void) { return s_floor / 8u * 3u / 2u + 2u; }
 
 static unsigned ones(unsigned v)
@@ -757,6 +770,13 @@ static int  hw_ours(const char *h) { return is_ours(h); }
 static bool hw_known(const char *h, bool sure_) { (void)h; (void)sure_; return false; }
 #endif
 
+static void stay(uint32_t from)          /* on the weather channel, and there from now on */
+{
+	s_from = from;
+	s_b->hits = 0;
+	s_state = STAY;
+}
+
 static void decide(bool toned)
 {
 	const Meta_t *m = &s_b->m;
@@ -764,9 +784,22 @@ static void decide(bool toned)
 
 	/* 0.9 s of the header's tones and no end of message: a header too noisy to read. Better a needless alarm than none */
 	if (!have && !toned && (s_tone_total < 900u || m->eoms)) {
-		s_st.suspects++;
-		hw_log("NO HEADER FOUND");
-		go_home(EVERY);
+		if (!m->eoms) {
+			s_st.suspects++;
+			hw_log("NO HEADER FOUND");
+		}
+		if (s_st.stay)
+			stay(s_w);
+		else
+			go_home(EVERY);
+		return;
+	}
+	if (!have && toned && (int32_t)(s_b->hush - hw_ms()) > 0) {
+		hw_log("TONE OF THAT ALERT");
+		if (s_st.stay)
+			stay(s_w);
+		else
+			go_home(EVERY);
 		return;
 	}
 	s_st.heads = (uint16_t)(s_st.heads + have);
@@ -794,10 +827,18 @@ static void decide(bool toned)
 		hw_log(b);
 	}
 	if (have && (!s_st.ours || s_again)) {
-		go_home(EVERY);
+		s_b->hush = hw_ms() + 30000u;    /* its 1050 Hz tone is no alarm either */
+		if (s_st.stay)
+			stay(s_w);
+		else
+			go_home(EVERY);
 		return;
 	}
 	s_st.alarms++;
+	if (s_st.stay) {                     /* lent anew: playing takes up to 2.5 minutes */
+		hw_home();
+		(void)hw_away();
+	}
 	s_state = ALARM;
 	hw_alarm();
 }
@@ -811,10 +852,10 @@ static void seen_line(const char *what)  /* a look: percent in the SAME tones, i
 
 static void step(void)                   /* every tick */
 {
-	uint32_t now = hw_ms(), got;
+	uint32_t now = hw_ms(), got, dt = now - s_step_at;
 	unsigned k;
 
-	s_st.watched += now - s_step_at;
+	s_st.watched += dt;
 	s_step_at = now;
 	if (s_state != HOME && hw_lost()) {  /* a key, PTT or something else that goes first */
 		if (s_state != CHECK)
@@ -839,6 +880,21 @@ static void step(void)                   /* every tick */
 			s_due = now + EVERY;
 		if (!s_gap_at)
 			s_was_call = s_call;
+		if (s_call || hw_used())
+			s_used_at = now;
+		got = now - s_used_at;
+		if (s_force)
+			s_waits = false;
+		else if (got < (s_st.stay ? IDLE_ST : IDLE_MS)) {
+			if (!s_waits)
+				hw_log("PAUSED: RADIO IN USE");
+			s_waits = true;
+			s_b->inuse += dt;
+			return;
+		} else if (s_waits) {
+			s_waits = false;
+			hw_log("MONITORING");
+		}
 		if ((int32_t)(now - s_due) < 0)
 			return;
 		s_left = now;
@@ -855,7 +911,53 @@ static void step(void)                   /* every tick */
 			hw_alarm();
 			return;
 		}
-		s_state = CHECK;
+		if (s_st.stay)
+			stay(s_from);
+		else
+			s_state = CHECK;
+		return;
+	case STAY:                           /* without a break: 60 ms at a time */
+		if (s_w - s_from > RING - 64u)   /* a tick took too long */
+			s_from = s_w - 480u;
+		while ((int32_t)(s_w - s_from) >= 480) {
+			s_seen = look_at(s_from, 480);
+			if (!s_floor || s_seen.rms * 8u < s_floor)
+				s_floor = (uint16_t)(s_seen.rms * 8u > 60000u ? 60000u : s_seen.rms * 8u + 1u);
+			else if (s_w / 80000u != s_quiet_n) {   /* and up again, a little every 10 s */
+				s_quiet_n = s_w / 80000u;
+				s_floor = (uint16_t)(s_floor + s_floor / 64u + (s_floor < 60000u));
+			}
+			s_from += 480u;
+			k = kind_of(s_seen, quiet_line());
+			s_b->hits = k == TONE ? (uint8_t)(s_b->hits + 1u) : 0;
+			if (s_b->hits >= 8u && (int32_t)(s_b->hush - now) > 0)
+				s_b->hits = 0;           /* the tone of an alert that was no alarm */
+			if (s_b->hits >= 8u) {
+				seen_line("TONE 1050");
+				core_reset();
+				decide(true);
+				return;
+			}
+			if (k == SAME) {
+				seen_line("SAME TONES");
+				begin_catch(s_from - 1900u);
+				s_look_n = s_from;
+				s_first = 0;
+				s_state = CATCH;
+				return;
+			}
+		}
+		if (now - s_left < RENEW || s_b->hits)
+			return;
+		s_meter = (uint8_t)hw_noise();
+		hw_home();                       /* for a moment */
+		s_st.away += now - s_left;
+		hw_kept();
+		s_left = hw_ms();
+		if (!hw_away())
+			go_home(70);
+		else
+			stay(s_w + SETTLE);
 		return;
 	case CHECK:
 		if ((int32_t)(s_w - s_from) < (int32_t)WINDOW)
@@ -907,14 +1009,8 @@ static void step(void)                   /* every tick */
 		}
 		if (k == QUIET && !s_looks)
 			s_st.dead++;
-		if (k == QUIET && ones(s_past) <= 9u && !s_looks) {
-			s_from += WINDOW;
-			s_quiet_n = s_from;
-			s_state = DEADAIR;
-			return;
-		}
 		if (k == QUIET && !s_looks)
-			s_looks = 3;                 /* mostly quiet: a weak station. Two more short looks */
+			s_looks = RELOOK;            /* a pause, maybe between two headers: short looks, as waiting there would cut a call */
 		if (s_looks)
 			s_looks--;
 		if (k != QUIET)
@@ -1135,10 +1231,34 @@ static void hw_home(void) { s_ear->back(); }
 
 static bool hw_away(void)
 {
-	if (s_ear->look(WX[s_ch], s_st.nocalls ? 0 : EAR_CALLS, &s_b->in) == EAR_THERE)
+	if (s_ear->look(WX[s_ch], s_force ? EAR_CALLS : 0, &s_b->in) == EAR_THERE)
 		return true;
 	s_why = s_ear->why();
 	return false;
+}
+
+/* Nobody tells a background app about keys: but the system refuses the receiver for 0.4 s after each one, while transmitting, in a
+ * scan, with FM RADIO. look(0) asks for nothing else. It refuses too while dual watch looks at the other side: that is no use of the
+ * radio, and APP_Vfo() is somewhere else then. */
+static bool hw_used(void)
+{
+	static const void *own;              /* where the side is when dual watch isn't looking */
+	static uint32_t since;               /* 0: not refused */
+	int r;
+
+	if (RADIO_State() == RADIO_TX)
+		return true;
+	r = s_ear->look(0, 0, &s_b->in);
+	if (r == EAR_THERE)                  /* a call, just now */
+		s_ear->back();
+	if (r != EAR_BUSY) {
+		own = APP_Vfo();
+		since = 0;
+	} else if (own && own != APP_Vfo())
+		since = 0;
+	else if (!since)
+		since = gAppsUptimeMs | 1u;
+	return r == EAR_THERE || (since && gAppsUptimeMs - since >= 150u);
 }
 
 static void say_it(void)                 /* on the main screen, when this one isn't open */
@@ -1261,7 +1381,7 @@ static void put_row(unsigned r, const char *b, uint16_t color)
 
 static uint16_t row_main(unsigned r, char *b)
 {
-	static const char *const DOING[] = { "MONITORING", "MONITORING", "MONITORING", "VERIFYING SIGNAL", "RECEIVING HEADER", "ALARM", "PLAYING  EXIT: STOP" };
+	static const char *const DOING[] = { "MONITORING", "MONITORING", "MONITORING", "VERIFYING SIGNAL", "STAYING ON WX", "RECEIVING HEADER", "ALARM", "PLAYING  EXIT: STOP" };
 	char *o = b;
 	uint32_t khz = WX[s_ch] / 100u;
 	uint32_t mine[9];
@@ -1274,8 +1394,10 @@ static uint16_t row_main(unsigned r, char *b)
 		Put(o, !s_st.checks || !s_meter ? "" : s_meter >= 45u ? "  NOISE" : s_meter >= 30u ? "  WEAK" : "  CLEAR");
 		return COLOR_INFO;
 	case 1:
-		Put(o, s_why && s_state == HOME ? s_why : s_was_call && s_st.nocalls ? "PAUSED: CALL" : s_state <= SURE && s_was_call ? "CALL IN PROGRESS" : DOING[s_state]);
-		return s_state >= CATCH ? COLOR_TX : COLOR_RX;
+		Put(o, s_why && s_state == HOME ? s_why : s_call && s_state == HOME ? "PAUSED: CALL" : DOING[s_state]);
+		if (s_waits && s_state == HOME && !s_call)
+			Put(PutInt(Put(b, "STARTS IN "), (int)(((s_st.stay ? IDLE_ST : IDLE_MS) - (gAppsUptimeMs - s_used_at)) / 1000u + 1u)), " S");
+		return s_state >= CATCH ? COLOR_TX : s_waits && s_state == HOME ? COLOR_DIM : COLOR_RX;
 	case 2: PutInt(Put(o, "CHECKS       "), (int)s_st.checks); return COLOR_TEXT;
 	case 3: put_time(Put(o, "MONITORED    "), s_st.watched); return COLOR_TEXT;
 	case 4: put_of(Put(o, "OFF CHANNEL  "), s_st.away, s_st.watched); return COLOR_TEXT;
@@ -1341,9 +1463,9 @@ static uint16_t row_more(unsigned r, char *b)
 	case 1: Put(PutInt(Put(o, "OFF CH MAX   "), s_st.away_max), " MS"); break;
 	case 2: put_of(Put(o, "NO AUDIO     "), s_st.dead * 1000u, s_st.checks * 1000u); break;
 	case 3: PutInt(Put(o, "NOISE ONLY   "), (int)s_st.nostation); break;
-	case 4: PutInt(Put(o, "DURING CALLS "), (int)s_st.incall); break;
-	case 5: Put(PutInt(Put(o, "CALL GAP     "), s_st.gap_n ? (int)(s_st.gap_ms / s_st.gap_n) : 0), " MS"); break;
-	case 6: Put(PutInt(Put(o, "GAP MAX      "), s_st.gap_max), " MS"); break;
+	case 4: put_time(Put(o, "RADIO IN USE "), s_b->inuse); break;
+	case 5:
+	case 6: break;
 	case 7: PutInt(Put(PutInt(Put(o, "AUDIO "), s_seen.rms), "  FLOOR "), (int)quiet_line()); break;
 	case 8: PutInt(Put(PutInt(Put(o, "NOISE "), s_meter), "  GAPS "), (int)(s_b->in.gaps % 100000u)); break;
 	default: Put(o, "MENU GRAPH  EXIT BACK"); return COLOR_DIM;
@@ -1371,7 +1493,7 @@ static void graph(void)                  /* the sound after a change of frequenc
 	UI_PrintString("YELLOW: DISCARDED", 8, 116, COLOR_DIM, COLOR_BG, 1);
 }
 
-enum { M_CHANNEL, M_COUNTIES, M_CALLS, M_START, M_TEST, M_STATS, M_LOG, M_CLOSE, M_ALL };
+enum { M_CHANNEL, M_COUNTIES, M_MODE, M_START, M_TEST, M_STATS, M_LOG, M_CLOSE, M_ALL };
 
 static uint16_t row_menu(unsigned r, char *b)
 {
@@ -1380,7 +1502,7 @@ static uint16_t row_menu(unsigned r, char *b)
 	switch (r) {
 	case M_CHANNEL:  o = PutInt(Put(o, "CHANNEL  "), (int)(WX[s_ch] / 100000u)); PutInt(Put(o, "."), (int)(WX[s_ch] / 100u % 1000u)); break;
 	case M_COUNTIES: Put(o, "COUNTIES"); break;
-	case M_CALLS:    Put(o, s_st.nocalls ? "DURING CALLS  OFF" : "DURING CALLS  ON"); break;
+	case M_MODE:     Put(o, s_st.stay ? "MODE  STAY ON WX" : "MODE  WHEN IDLE"); break;
 	case M_START:    Put(o, APP_AtBoot(-1) & 1 ? "AUTO START    ON" : "AUTO START    OFF"); break;
 	case M_TEST:     Put(o, "TEST ALARM"); break;
 	case M_STATS:    Put(o, "STATISTICS"); break;
@@ -1473,17 +1595,23 @@ static void draw(void)
 /* ------------------------------------------------------------------ the app */
 #define MAGIC 0x36585754u                /* the slot's memory is ours, as this version lays it out */
 
-static void run(void)                    /* open or in the background */
+static void hw_kept(void)
 {
-	step();
-	if (s_state == HOME && (s_new || gAppsUptimeMs - s_saved_at > 600000u) && gAppsUptimeMs - s_saved_at > 6000u) {
+	if ((s_new || gAppsUptimeMs - s_saved_at > 600000u) && gAppsUptimeMs - s_saved_at > 6000u) {
 		char b[60];
 
 		if (!s_new)                      /* every 10 minutes */
-			hw_log((put_kv(put_kv(put_kv(put_kv(put_kv(Put(b, "STAT"), " CHECKS ", s_st.checks), " AWAY S ", s_st.away / 1000u), " FALSE ", s_st.suspects),
-			               " IN CALLS ", s_st.incall), " NOISE ", s_st.nostation), b));
+			hw_log((put_kv(put_kv(put_kv(put_kv(Put(b, "STAT"), " CHECKS ", s_st.checks), " AWAY S ", s_st.away / 1000u), " FALSE ", s_st.suspects),
+			               " IN USE S ", s_b->inuse / 1000u), b));
 		store();
 	}
+}
+
+static void run(void)                    /* open or in the background */
+{
+	step();
+	if (s_state == HOME)
+		hw_kept();
 }
 
 static void behind(bool on)              /* the background's tick; false: it has to end or to wait */
@@ -1502,6 +1630,13 @@ static void behind(bool on)              /* the background's tick; false: it has
 	run();
 	if (s_state >= ALARM && gAppsUptimeMs - s_b->told_at > 2500u)
 		say_it();
+	else if (s_state == STAY && gAppsUptimeMs - s_b->told_at > 6000u) {   /* the radio's own channel isn't heard */
+		char b[32];
+
+		PutInt(Put(PutInt(Put(b, "ON WEATHER "), (int)(WX[s_ch] / 100000u)), "."), (int)(WX[s_ch] / 100u % 1000u));
+		s_ear->say(b, COLOR_INFO);
+		s_b->told_at = gAppsUptimeMs;
+	}
 }
 
 static AppsResult_t tick(bool full)
@@ -1556,8 +1691,8 @@ static AppsResult_t choose(void)         /* MENU on an option */
 	switch (s_sel) {
 	case M_CHANNEL:  channel((s_ch + 1) % 7); break;
 	case M_COUNTIES: (void)pick_takes(KEY_STAR, frame); break;
-	case M_CALLS:
-		s_st.nocalls = !s_st.nocalls;
+	case M_MODE:
+		s_st.stay = !s_st.stay;
 		s_new = true;
 		break;
 	case M_START:    (void)APP_AtBoot(!(APP_AtBoot(-1) & 1)); break;
@@ -1666,13 +1801,13 @@ static void enter(void)
 	n = s_ear->load(KEY, &s_st, sizeof s_st);
 	if (n < offsetof(Stats_t, nocalls))
 		memset(&s_st, 0, sizeof s_st);
-	s_saved_at = s_step_at = gAppsUptimeMs;
+	s_saved_at = s_step_at = s_used_at = s_b->hush = gAppsUptimeMs;
 	s_due = gAppsUptimeMs + 1500u;
 	if (s_st.ch >= 1u && s_st.ch <= 7u)
 		s_ch = (uint8_t)(s_st.ch - 1u);
 	else
 		strongest();
-	hw_log((put_kv(Put(b, "START WX WATCH " APP_VERSION " CH "), "", WX[s_ch] / 100u), b));
+	hw_log((Put(put_kv(Put(b, "START WX WATCH " APP_VERSION " CH "), "", WX[s_ch] / 100u), s_st.stay ? " STAY" : " IDLE"), b));
 }
 
 static void leave(void)

@@ -12,7 +12,8 @@ of them, not both:
 > V0.05 must not be sent the stock file for V0.04, see the
 > [notes](https://github.com/MegaTheLEGEND/Open-UV5R-Mini#readme). No warranty: you flash it at your own risk.
 
-**Builds 15 and 16 have only run on a PC and in an emulator as far as we have noted.** An earlier build, 13, passed most of its test steps on one NRFB radio;
+**Build 16 is on one real radio, without full test results yet. Build 15 has only run on a PC and in an emulator as far as we have noted.**
+An earlier build, 13, passed most of its test steps on one NRFB radio;
 14 fixed the start of background apps, 15 adds the county and alert lists, and 16 lets
 an app in the background use the receiver.
 
@@ -24,7 +25,7 @@ an app in the background use the receiver.
 | Messages between apps | none | on a radio |
 | US counties, marine zones and weather alerts by name, and a page to choose up to nine of your own | `*` in WX WATCH and SAME DECODER | PC and emulator |
 | Knowing a weather alert that was already heard | none | PC and emulator |
-| Build 16: an app in the background may listen elsewhere for a moment. Keys and PTT go first, and during calls it is up to the setting DURING CALLS | none | PC and emulator |
+| Build 16: an app in the background may listen elsewhere for a moment. Keys and PTT go first; what happens during calls is up to the app | none | on a radio with WX WATCH 0.6, no full results |
 | Build 16: a test log the apps write to | TEST LOG in the apps, or `pc/testlog.py` | PC and emulator |
 | A light for new messages | NEWS LIGHT | on a radio |
 | A squelch that lets scratchy signals in | SQUELCH TYPE: NEW or STOCK | an earlier version on a radio |
