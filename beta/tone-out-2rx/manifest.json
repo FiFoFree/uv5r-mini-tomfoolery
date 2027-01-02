@@ -1,0 +1,12 @@
+{
+  "name": "TONE OUT 2RX",
+  "title": "Tone Out 2RX",
+  "version": "0.1",
+  "author": "@FiFoFree",
+  "category": "Listen",
+  "description": "TONE OUT for two paging channels at once. A VHF channel goes to the second receiver in the radio's processor when that hears it well enough, a UHF one to the main receiver. Works while it is open. Receive only.",
+  "system": "1.0.29b",
+  "needs": "WIRE_Start",
+  "warning": "Beta, for SWITCHBOARD 16 or later on NRFB radios. Only run on a PC and in an emulator, never with a real page on a real radio. Do not rely on it for your safety.",
+  "source": "tone-out-2rx.c"
+}

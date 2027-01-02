@@ -1,17 +1,27 @@
 diff --git a/Makefile b/Makefile
-index 33018a8..931330f 100644
+index 33018a8..6074a26 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -97,7 +97,7 @@ SMALL := $(addprefix $(BUILD)/src/,app/app.o app/version.o app/updater.o app/mon
+@@ -90,6 +90,9 @@ $(BUILD)/src/app/version.o: CFLAGS += -DFW_BUILD='"$(FW_BUILD)"'
+ FW_PARTS = $(subst -, ,$(FW_BUILD))
+ FW_SHOW = $(patsubst v%,%,$(if $(filter g%,$(FW_PARTS)),$(patsubst g%,%,$(lastword $(filter g%,$(FW_PARTS)))),$(firstword $(FW_PARTS))))
+ $(BUILD)/src/app/version.o: CFLAGS += -DFW_SHOW='"$(FW_SHOW)"'
++# what was made from Open UV-5R Mini, above it in ABOUT: 1.0.29b-SWITCHBOARD-18 as SWITCHBOARD 18
++FW_FORK = $(if $(filter SWITCHBOARD,$(word 2,$(FW_PARTS))),$(wordlist 2,3,$(FW_PARTS)))
++$(BUILD)/src/app/version.o: CFLAGS += -DFW_FORK='"$(FW_FORK)"'
+ 
+ # The system's files where size matters more than speed: a whole system has to fit the patch stage (tools/mkpatch.py)
+ SMALL := $(addprefix $(BUILD)/src/,app/app.o app/version.o app/updater.o app/monitor.o app/remset.o app/program.o app/keytest.o \
+@@ -97,7 +100,7 @@ SMALL := $(addprefix $(BUILD)/src/,app/app.o app/version.o app/updater.o app/mon
    module/loader.o module/shelf.o app/apps.o app/bcast.o app/flat.o app/fmradio.o app/monpic.o app/textcore.o store/settings.o ui/screen_apps.o \
    bt/le_adv.o driver/crash.o driver/aes.o radio/aprs.o radio/ax25.o radio/dtmfseq.o radio/dualwatch.o radio/scan.o radio/scanskip.o radio/txlock.o \
    radio/txt.o radio/txtaes.o platform/jl_sdk/bt_glue.o platform/jl_sdk/fm_glue.o \
 -  platform/jl_sdk/bt_le.o platform/jl_sdk/bt_ctl.o radio/radio.o radio/rds.o app/rf.o app/apptx.o app/appdata.o driver/extflash.o driver/uart.o driver/crypt.o app/serialguard.o)
-+  platform/jl_sdk/bt_le.o platform/jl_sdk/bt_ctl.o radio/radio.o radio/rds.o app/rf.o app/apptx.o app/appdata.o driver/extflash.o driver/uart.o driver/crypt.o app/serialguard.o app/places.o app/post.o)
++  platform/jl_sdk/bt_le.o platform/jl_sdk/bt_ctl.o radio/radio.o radio/rds.o app/rf.o app/apptx.o app/appdata.o driver/extflash.o driver/uart.o driver/crypt.o app/serialguard.o app/places.o app/post.o app/ear.o app/tlog.o)
  $(SMALL): CFLAGS += -Oz
  # The screen's colors (ui/theme.c): the system's own units draw with the table it keeps, so COLOR_* read gTheme. A
  # module is linked on its own and cannot reach it, so it stays with the constants of ui/theme.h.
-@@ -278,6 +278,10 @@ check:
+@@ -278,6 +281,10 @@ check:
  	$(PYTHON) tests/app_keys_host.py
  	$(PYTHON) tests/shelf_host.py
  	$(PYTHON) tests/pcm_host.py
@@ -4302,6 +4312,46 @@ index 0000000..838973d
 +97065 - - MEXICO BAY NY TO THE ST. LAWRENCE RIVER 5NM TO BORDER
 +98022 - - ST. LAWRENCE RIVER ABOVE OGDENSBURG NY
 +98024 - - ST. LAWRENCE RIVER FROM OGDENSBURG TO ST. REGIS NY
+diff --git a/docs/BATTERY-AUTO-FULL.md b/docs/BATTERY-AUTO-FULL.md
+index 5a90b59..bdfa3ab 100644
+--- a/docs/BATTERY-AUTO-FULL.md
++++ b/docs/BATTERY-AUTO-FULL.md
+@@ -5,14 +5,14 @@ not a measurement of the battery's capacity or the charger's completion signal.
+ 
+ ## Behaviour
+ 
+-- With no valid saved record, the full reference starts at raw ADC step 177, about 7.7 V. The original
+-  one-step margin in the percentage curve remains. The initial percentage can overestimate charge.
++- With no valid saved record, the full reference starts at raw ADC step 191, about 8.3 V (until SWITCHBOARD 18: 177, 7.7 V). The original
++  one-step margin in the percentage curve remains. A radio whose converter reads low shows a little less than 100 % when full.
+ - The existing one-second `BATTERY_Watch` supplies readings. After the load settles, every reading must
+   exceed the reference for 60 one-second intervals (61 samples). The lowest whole ADC step in that window
+   becomes the new reference. A brief peak cannot set it higher than the rest of the window.
+ - A reading at or below the reference, an invalid or out-of-range reading, an unknown or changed load,
+   sleep, or transmit restarts qualification. The existing five-minute transmit-recovery period does not count.
+-  Learning runs while awake, with no open app or received audio; it does not require the inferred charging flag.
++  Learning runs while awake, with no open app (a home app may be open) or received audio; it does not require the inferred charging flag.
+ - Nothing is learned while the radio counts itself as charging, because the charger holds the voltage up. It learns
+   the battery's own voltage after the plug is out.
+ - After power-on nothing is learned until the charge trend test has run once (3.5 minutes at one steady load), because
+@@ -23,7 +23,7 @@ not a measurement of the battery's capacity or the charger's completion signal.
+ - `FULL_HOLD_SECONDS` in `src/app/battery.c` sets the duration at build time, from 1 through 255 seconds.
+   There is no manual calibration step.
+ - A replacement pack with a lower full voltage will not lower a previously learned reference by itself. The hidden
+-  menu item BATT RESET forgets it, and learning starts again from about 7.7 V.
++  menu item BATT RESET forgets it, and learning starts again from about 8.3 V.
+ 
+ The icon's bars follow the percentage: one for each quarter begun, so 100 % shows all four. The low-battery
+ warning still uses the factory steps.
+@@ -35,7 +35,7 @@ records carry forward; missing, corrupt, out-of-range or previously cleared reco
+ The RF calibration and its battery thresholds are not changed.
+ 
+ Only a confirmed increase calls `STORE_Put`, which preserves the other records in the same sector.
+-There are at most 25 successful increases from the initial value to the upper bound before the record is
++There are at most 11 successful increases from the initial value to the upper bound before the record is
+ reset or erased. A failed write restores the prior reference and requires a new qualifying minute before
+ retrying. Without saving enabled or usable flash, learning works for the current power session only.
+ 
 diff --git a/emu/bt_ours.py b/emu/bt_ours.py
 index 3b97b44..e7d50c9 100644
 --- a/emu/bt_ours.py
@@ -4338,7 +4388,7 @@ index 3b97b44..e7d50c9 100644
          log.append('after stop: step %d' % step_of())
      out = [l for l in log if not a.quiet or not l.startswith('w ')]
 diff --git a/sources.mk b/sources.mk
-index c78ded9..8f2ba6c 100644
+index c78ded9..68aa085 100644
 --- a/sources.mk
 +++ b/sources.mk
 @@ -3,14 +3,14 @@
@@ -4346,7 +4396,7 @@ index c78ded9..8f2ba6c 100644
  # src/variant/nrf.c is the kind of radio (NRF); the Makefile links src/variant/nrfb.c in its place for NRFB.
  
 -FW_SRC := src/main.c src/board.c src/variant/nrf.c src/app/app.c src/app/apptx.c src/app/input.c src/app/serial.c src/app/serialguard.c src/app/io.c src/app/light.c src/app/launch.c src/app/home.c src/app/rf.c src/app/appdata.c src/app/tot.c src/module/feature.c src/radio/radio.c src/radio/txlock.c src/store/calib.c src/store/channels.c src/store/zones.c src/radio/tones.c src/store/settings.c src/store/name.c src/app/battery.c src/app/flat.c src/radio/scan.c src/radio/scanskip.c src/radio/dualwatch.c src/radio/vox.c src/radio/dtmfseq.c src/radio/morse.c src/app/keytest.c src/app/program.c src/app/version.c src/update/update.c src/update/update_radio.c \
-+FW_SRC := src/main.c src/board.c src/variant/nrf.c src/app/app.c src/app/apptx.c src/app/input.c src/app/serial.c src/app/serialguard.c src/app/io.c src/app/light.c src/app/launch.c src/app/home.c src/app/rf.c src/app/appdata.c src/app/fix.c src/app/post.c src/app/places.c src/app/tot.c src/module/feature.c src/radio/radio.c src/radio/txlock.c src/store/calib.c src/store/channels.c src/store/zones.c src/radio/tones.c src/store/settings.c src/store/name.c src/app/battery.c src/app/flat.c src/radio/scan.c src/radio/scanskip.c src/radio/dualwatch.c src/radio/vox.c src/radio/dtmfseq.c src/radio/morse.c src/app/keytest.c src/app/program.c src/app/version.c src/update/update.c src/update/update_radio.c \
++FW_SRC := src/main.c src/board.c src/variant/nrf.c src/app/app.c src/app/apptx.c src/app/input.c src/app/serial.c src/app/serialguard.c src/app/io.c src/app/light.c src/app/launch.c src/app/home.c src/app/rf.c src/app/appdata.c src/app/fix.c src/app/post.c src/app/places.c src/app/ear.c src/app/tlog.c src/app/tot.c src/module/feature.c src/radio/radio.c src/radio/txlock.c src/store/calib.c src/store/channels.c src/store/zones.c src/radio/tones.c src/store/settings.c src/store/name.c src/app/battery.c src/app/flat.c src/radio/scan.c src/radio/scanskip.c src/radio/dualwatch.c src/radio/vox.c src/radio/dtmfseq.c src/radio/morse.c src/app/keytest.c src/app/program.c src/app/version.c src/update/update.c src/update/update_radio.c \
         src/driver/uart.c src/bt/bt_none.c src/driver/gpio.c src/driver/system.c src/driver/bk4819.c src/driver/st7735s.c src/driver/keyboard.c \
         src/driver/flash.c src/driver/io.c src/driver/backlight.c src/driver/ledpwm.c src/driver/adc.c src/driver/wire.c src/driver/mem.c src/driver/extflash.c src/driver/spi1.c src/driver/crypt.c \
         src/driver/irq.c src/driver/crash.c \
@@ -4359,7 +4409,7 @@ index c78ded9..8f2ba6c 100644
         src/app/subghz.c src/radio/ook.c \
         src/app/weather.c src/app/heard.c src/app/morseapp.c \
 diff --git a/src/app/app.c b/src/app/app.c
-index 5e71ef1..fb59e75 100644
+index 5e71ef1..c59fcaf 100644
 --- a/src/app/app.c
 +++ b/src/app/app.c
 @@ -8,6 +8,7 @@
@@ -4370,16 +4420,18 @@ index 5e71ef1..fb59e75 100644
  #include "app/app.h"
  #include "app/bcast.h"
  #include "driver/crash.h"
-@@ -30,6 +31,8 @@
+@@ -30,6 +31,10 @@
  #include "store/zones.h"
  #include "app/keys.h"
  #include "app/launch.h"
 +#include "app/post.h"
++#include "app/ear.h"
 +#include "app/places.h"
++#include "app/tlog.h"
  #include "app/home.h"
  #include "app/menu.h"
  #include "app/memory.h"
-@@ -62,6 +65,9 @@
+@@ -62,6 +67,9 @@
  #include "update/update.h"
  #include "app/updater.h"
  #include "app/taskman.h"
@@ -4389,7 +4441,7 @@ index 5e71ef1..fb59e75 100644
  #include "module/loader.h"
  #include "module/shelf.h"
  #include "board.h"
-@@ -90,6 +96,8 @@
+@@ -90,6 +98,8 @@
  #include "ui/screen_menu.h"
  #include "ui/theme.h"
  #include "ui/status.h"
@@ -4398,7 +4450,7 @@ index 5e71ef1..fb59e75 100644
  #if APP_FM_ENABLE
  #include "platform/jl_sdk/fmrx.h"
  #endif
-@@ -147,6 +155,7 @@ static KEY_Code_t s_key_held;           /* the key down now (key_event; defined
+@@ -147,6 +157,7 @@ static KEY_Code_t s_key_held;           /* the key down now (key_event; defined
  static bool s_home_skip, s_home_ask, s_app_scan;
  static int8_t  s_go_sec = -1;           /* the menu section an app asked to be taken to, and the row in it */
  static uint8_t s_go_row;    /* EXIT held at power-on, or it did not load; "SET AS HOME?" shown */
@@ -4406,7 +4458,7 @@ index 5e71ef1..fb59e75 100644
  static uint8_t  s_awake_led;            /* AWAKE LED: 1 blinks the green LED for 50 ms every 5 s while awake (asleep it is the red one, always); saved in bit 6 of EXT_SLEEP */
  static bool     s_awake_blink;          /* the blink is lit now: the tick that finds the radio busy puts it out */
  static uint8_t  s_mic_on = 1;            /* MIC METER: 1 shows the bar and reads the chip for it, 0 neither; saved in bit 7 of EXT_SLEEP (inverted) */
-@@ -154,6 +163,7 @@ static uint8_t  s_mic;                   /* the microphone level while transmitt
+@@ -154,6 +165,7 @@ static uint8_t  s_mic;                   /* the microphone level while transmitt
  static uint32_t s_trx_ms;                /* how long the radio has been transmitting, or receiving with squelch open */
  static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
  static uint8_t  s_am_fix = 1;            /* MENU -> AM FIX (radio.c) */
@@ -4414,7 +4466,36 @@ index 5e71ef1..fb59e75 100644
  static uint8_t  s_ptt_latch;             /* PTT LATCH (app/pttlatch.h); MODE_REC 29 bit 7 */
  static PttLatch_t s_latch;
  static uint8_t  s_lock_ptt;              /* the key lock also locks PTT (MENU -> LOCK PTT) */
-@@ -282,7 +292,12 @@ static int ch_next(int n, int dir)       /* CHANNEL_Next, within the active side
+@@ -165,8 +177,10 @@ static const char *s_note;              /* a message on the bottom line for a fe
+ static uint16_t s_note_color;
+ static uint32_t s_note_ms;
+ 
++static bool s_said;                     /* it is an app's (APP_ModeSay) */
+ static void note(const char *text, uint16_t color)
+ {
++	s_said = false;
+ 	s_note = text;
+ 	s_note_color = color;
+ 	s_note_ms = 4000u;
+@@ -184,8 +198,17 @@ void APP_ModeSay(const char *text, uint16_t color)
+ 	}
+ 	t[i] = 0;
+ 	note(t, color);
++	s_said = true;
+ 	s_note_ms = 8000u;
+ }
++const char *APP_Said(uint16_t *color)
++{
++	if (!s_said || !s_note_ms)
++		return 0;
++	if (color)
++		*color = s_note_color;
++	return s_note;
++}
+ static uint16_t s_tail_ms;     /* transmit still on after PTT was let go */
+ static bool     s_eot;         /* the down code is being sent after PTT was let go */
+ #if RADIO_ENABLE_TX
+@@ -282,7 +305,12 @@ static int ch_next(int n, int dir)       /* CHANNEL_Next, within the active side
   * are there (1.0.18): the settings' own bytes have 6 bits for each, which ended app ids at 39. */
  #define MODE_REC (STORE_LO + 8u * 32u)
  static uint8_t  s_display[2];            /* logical modes; stock display bytes remain 0..2 */
@@ -4427,7 +4508,7 @@ index 5e71ef1..fb59e75 100644
  static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25) */
  static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
  static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
-@@ -312,11 +327,15 @@ static bool display_load(void)
+@@ -312,11 +340,15 @@ static bool display_load(void)
  	chosen = r[2] == 'D';
  	gRxAudio = RX_AUDIO_AUTO;             /* the wire if the radio has it (app/rxinput.h) */
  	s_ptt_latch = 0;
@@ -4443,7 +4524,7 @@ index 5e71ef1..fb59e75 100644
  	} else if (!chosen)
  		flags = 3;                           /* never chosen: NAME + FREQ on both sides */
  	for (unsigned side = 0; side < 2; side++) {
-@@ -427,7 +446,12 @@ static void mode_load(void)
+@@ -427,7 +459,12 @@ static void mode_load(void)
  		EXTFLASH_Read(MODE_REC + 25u, v, sizeof v);
  		s_one = v[1] == 'V' && v[0] == 1u;
  		EXTFLASH_Read(MODE_REC + 27u, v, sizeof v);
@@ -4457,7 +4538,7 @@ index 5e71ef1..fb59e75 100644
  	}
  	{
  		uint8_t z[3];
-@@ -469,7 +493,7 @@ static void     call_app(const char *d);
+@@ -469,7 +506,7 @@ static void     call_app(const char *d);
  static void     sleep_wake(void);
  static void     light_wake(void);
  static void     app_close(AppsResult_t r);
@@ -4466,7 +4547,7 @@ index 5e71ef1..fb59e75 100644
  static void     tscan_start(void);
  static void side_switch(void);
  static void dw_end(void);
-@@ -856,6 +880,7 @@ static void timer_text(UiStatus_t *v)
+@@ -856,6 +893,7 @@ static void timer_text(UiStatus_t *v)
  	*p = 0;
  }
  
@@ -4474,7 +4555,7 @@ index 5e71ef1..fb59e75 100644
  /* gUiStatus (ui/status.h): F and the battery, for every screen's top bar (the call is call_tick's) */
  static void status_fill(void)
  {
-@@ -873,7 +898,7 @@ static void status_fill(void)
+@@ -873,7 +911,7 @@ static void status_fill(void)
  #endif
  	if (!s_fkey && AUDIO_On())           /* the sound goes to a phone or a computer (Listen) */
  		v->fkey = UI_F_LISTEN;
@@ -4483,7 +4564,7 @@ index 5e71ef1..fb59e75 100644
  		v->fkey = UI_F_NEWS;
  	/* a bar for each quarter of the percentage begun, so it agrees with the learned full voltage (app/battery.h) */
  	v->battery = (int8_t)(lvl == 0xFF || !BATTERY_Raw() ? -1 : (BATTERY_Percent() + 24) / 25);
-@@ -897,6 +922,7 @@ static void status_fill(void)
+@@ -897,6 +935,7 @@ static void status_fill(void)
  		*p = 0;
  	}
  	timer_text(v);
@@ -4491,7 +4572,7 @@ index 5e71ef1..fb59e75 100644
  }
  
  static void scan_progress(UiMain_t *v);
-@@ -963,6 +989,8 @@ static void main_view(UiMain_t *v)
+@@ -963,6 +1002,8 @@ static void main_view(UiMain_t *v)
  	v->warning = !CALIB_Present();
  	v->locked = gStock.raw[SET_KEY_LOCK] != 0;
  	v->fkey = gUiStatus.fkey;            /* status_fill */
@@ -4500,7 +4581,7 @@ index 5e71ef1..fb59e75 100644
  	v->battery = gUiStatus.battery;
  	v->battery_low = gUiStatus.battery_low;
  	v->battery_hide = gUiStatus.battery_hide;
-@@ -1102,6 +1130,11 @@ static const char *const L_ONOFF[] = { TR_OFF, TR_ON };
+@@ -1102,6 +1143,11 @@ static const char *const L_ONOFF[] = { TR_OFF, TR_ON };
   * programmer that turns dual watch on shows both again: nothing is ever heard from a side that is not on the screen. */
  static const char *const L_WATCH[] = { TR_SINGLE_VFO, TR_SINGLE_WATCH, TR_DUAL_WATCH };
  static const char *const L_SKIP_TIME[] = { TR_SESSION, TR_5_MIN, TR_10_MIN, TR_15_MIN };
@@ -4512,7 +4593,7 @@ index 5e71ef1..fb59e75 100644
  static const char *const L_BACKLIGHT[] = { TR_ALWAYS, "5S", "10S", "15S", "20S", "30S", "1M", "2M", "5M" };
  static const uint16_t BACKLIGHT_S[] = { 0, 5, 10, 15, 20, 30, 60, 120, 300 };   /* seconds, as L_BACKLIGHT */
  static const char *const L_BRIGHT[] = { "100%", "50%", "25%", "10%" };
-@@ -1192,9 +1225,15 @@ static const SetItem_t SET_ITEMS[] = {
+@@ -1192,9 +1238,15 @@ static const SetItem_t SET_ITEMS[] = {
  	CHOICES(TR_SKIP_TIME,  &s_skip_time,       4, L_SKIP_TIME),       /* row 34: applies to newly skipped entries */
  	CHOICES(TR_BRIGHTNESS, &gBacklightLevel,   BACKLIGHT_LEVELS, L_BRIGHT),  /* row 35 */
  	CHOICES(TR_PTT_LATCH,  &s_ptt_latch,       2, L_ONOFF),           /* row 36 */
@@ -4529,7 +4610,7 @@ index 5e71ef1..fb59e75 100644
  };
  #undef NUMBER
  #undef BUTTON
-@@ -1202,6 +1241,7 @@ static const SetItem_t SET_ITEMS[] = {
+@@ -1202,6 +1254,7 @@ static const SetItem_t SET_ITEMS[] = {
  #undef RAW
  #define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
  #define M_SETEND   (M_SET0 + SET_COUNT)  /* first item after the setting bytes */
@@ -4537,7 +4618,7 @@ index 5e71ef1..fb59e75 100644
  #define M_BATT     (M_SET0 + 17)
  #define M_SLEEP    (M_SET0 + 18)
  #define M_BSAVE    (M_SET0 + 19)
-@@ -1239,10 +1279,10 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
+@@ -1239,10 +1292,10 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
                                    M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
  static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE, M_ZONE, SI(34) };
  static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12), SI(32), SI(36) };
@@ -4550,7 +4631,7 @@ index 5e71ef1..fb59e75 100644
  #endif
  #if KEYTEST_ENABLE
                                     M_KEYTEST,
-@@ -1378,9 +1418,9 @@ static bool mode_save(void)
+@@ -1378,9 +1431,9 @@ static bool mode_save(void)
  	r[17u + K_COUNT] = 'S';
  	r[25] = s_one;
  	r[26] = 'V';
@@ -4562,7 +4643,7 @@ index 5e71ef1..fb59e75 100644
  	r[30] = (uint8_t)~r[29];
  	r[31] = 'D';
  	EXTFLASH_Read(MODE_REC, was, sizeof was);
-@@ -1551,14 +1591,88 @@ static const char *set_value(const SetItem_t *it, char *b)
+@@ -1551,14 +1604,88 @@ static const char *set_value(const SetItem_t *it, char *b)
  
  static void bt_switch(void);
  
@@ -4651,7 +4732,32 @@ index 5e71ef1..fb59e75 100644
  	if (it->style == SET_KEYS)
  		RADIO_Monitor(false);            /* a monitor left on by the old action ends */
  }
-@@ -3271,30 +3385,85 @@ static void heard_tick(void)
+@@ -3008,11 +3135,19 @@ static void draw_about(void)
+ {
+ 	ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
+ 	UI_TitleBar(TR_ABOUT, 0);
+-	UI_PrintString(FW_NAME, 22, 20, COLOR_ACCENT, COLOR_BG, 1);
+-	UI_PrintString(TR_VERSION, 4, 38, COLOR_DIM, COLOR_BG, 1);
+-	UI_PrintString(VERSION_Show(), 58, 38, COLOR_TEXT, COLOR_BG, 1);
+-	UI_PrintString(TR_BUILD, 4, 52, COLOR_DIM, COLOR_BG, 1);
+-	UI_PrintString(VERSION_Build(), 58, 52, COLOR_TEXT, COLOR_BG, 1);
++	if (*VERSION_Fork()) {
++		UI_PrintString(VERSION_Fork(), 22, 17, COLOR_ACCENT, COLOR_BG, 1);
++		UI_PrintString("BASED ON", 4, 31, COLOR_DIM, COLOR_BG, 1);
++		UI_PrintString(FW_NAME, 4, 42, COLOR_TEXT, COLOR_BG, 1);
++		UI_PrintString(TR_VERSION, 4, 53, COLOR_DIM, COLOR_BG, 1);
++		UI_PrintString(VERSION_Show(), 58, 53, COLOR_TEXT, COLOR_BG, 1);
++	} else {
++		UI_PrintString(FW_NAME, 22, 20, COLOR_ACCENT, COLOR_BG, 1);
++		UI_PrintString(TR_VERSION, 4, 38, COLOR_DIM, COLOR_BG, 1);
++		UI_PrintString(VERSION_Show(), 58, 38, COLOR_TEXT, COLOR_BG, 1);
++		UI_PrintString(TR_BUILD, 4, 52, COLOR_DIM, COLOR_BG, 1);
++		UI_PrintString(VERSION_Build(), 58, 52, COLOR_TEXT, COLOR_BG, 1);
++	}
+ 	UI_PrintString(TR_RADIO, 4, 66, COLOR_DIM, COLOR_BG, 1);
+ 	UI_PrintString(VERSION_Radio(), 4, 78, COLOR_TEXT, COLOR_BG, 1);
+ #if DEBUGGING
+@@ -3271,30 +3406,85 @@ static void heard_tick(void)
  static bool     s_paused, s_ptt_call;    /* s_ptt_call: PTT answers the call without leaving the app */
  static uint16_t s_call_ms, s_pause_ms;
  
@@ -4697,11 +4803,14 @@ index 5e71ef1..fb59e75 100644
 +#define ASK_MS 30000u                    /* no answer: no */
 +static struct { const AppDef_t *a; uint16_t ms; uint8_t kind, k; } s_ask;
 +static bool s_moved;                     /* that was done for the app being opened: once */
-+
+ 
+-static void bg_swap(void)
 +static void slots_init(void)
-+{
+ {
+-	const ModHead_t *h = MODULES_HeadOf(s_bg);
 +	uint8_t *p = (uint8_t *)s_sl;
-+
+ 
+-	if (s_bg_mode || s_bg_held)
 +	for (unsigned i = 0; i < sizeof s_sl; i++)
 +		p[i] = 0;
 +}
@@ -4730,14 +4839,11 @@ index 5e71ef1..fb59e75 100644
 +
 +/* its RAM is where it always is, not kept aside */
 +static bool in_place(unsigned k) { return s_sl[k].held || (s_bg_mode && k == SL_LISTEN); }
- 
--static void bg_swap(void)
++
 +static void bg_swap(unsigned k)
- {
--	const ModHead_t *h = MODULES_HeadOf(s_bg);
++{
 +	const ModHead_t *h = MODULES_HeadOf(s_sl[k].a);
- 
--	if (s_bg_mode || s_bg_held)
++
 +	if (in_place(k) || !h)
  		return;
 -	uint32_t *p = (uint32_t *)(uintptr_t)(h->data_start & ~3u), *e = (uint32_t *)(uintptr_t)h->bss_end, *k = s_bg_ram;
@@ -4752,24 +4858,31 @@ index 5e71ef1..fb59e75 100644
  	}
  }
  
-@@ -3308,13 +3477,19 @@ void APP_WireStop(void) { WIRE_Stop(); }
+@@ -3308,13 +3498,26 @@ void APP_WireStop(void) { WIRE_Stop(); }
  extern uint8_t gAppHeapMark;
  void FMGLUE_AppBlocks(uint32_t from, uint32_t to);
  #endif
 -static void bg_run(bool run)
 +static uint8_t post_side(unsigned k) { return k < SLOTS ? (uint8_t)(POST_BACK + k) : POST_OPEN; }
 +
++/* The open app takes sound in the sampler's interrupt, which writes into that app's RAM: nobody else's may be there then. */
++static bool sampling(unsigned k) { return !in_place(k) && (WIRE_OnApp() || IO_Streaming()); }
++
 +static void bg_run(unsigned k, bool run)
  {
 -	if (!s_bg || (!run && !s_bg_runs))
 +	Slot_t *s = &s_sl[k];
 +	uint8_t was = s_run;                 /* one's tick may end another (SCRATCH_Get) */
++	bool held;
 +
-+	if (!s->a || (!run && !s->runs) || was == k)
++	if (!s->a || (!run && !s->runs) || was == k || (run && sampling(k)))   /* it stands still until that app is left */
  		return;
 -	s_bg_runs = run;
 -	bg_swap();
 -	gAppHeapMark = 3u;
++	held = sampling(k) && WIRE_Pause();  /* but it has to hear of its end */
++	if (!run && k == SL_LISTEN)
++		EAR_Back();
 +	s->runs = run;
 +	bg_swap(k);
 +	s_run = (uint8_t)k;
@@ -4777,7 +4890,7 @@ index 5e71ef1..fb59e75 100644
  #if INPUT_ENABLE
  	INPUT_Foreground(false);             /* the contacts are the open app's, not the background's (app/input.c) */
  #endif
-@@ -3322,44 +3497,140 @@ static void bg_run(bool run)
+@@ -3322,44 +3525,159 @@ static void bg_run(bool run)
  	IO_Foreground(false);                /* nor the pins, the wire or the clock (app/io.c) */
  	RF_Foreground(false);                /* nor the radio (app/rf.c) */
  	APPDATA_Foreground(false);           /* nor the open app's bytes (app/appdata.c) */
@@ -4807,6 +4920,13 @@ index 5e71ef1..fb59e75 100644
 +		gAppHeapMark = 2u;
 +	}
 +	bg_swap(k);
++	WIRE_Resume(held);
++}
++
++static void ear_gone(const AppDef_t *a)
++{
++	if (a && a == s_sl[SL_LISTEN].mem)
++		EAR_Gone();
 +}
 +
 +/* the app in slot k ends. again: it is started again when what it needs is free */
@@ -4820,6 +4940,7 @@ index 5e71ef1..fb59e75 100644
 +		s->boot = false;
 +		if (s_scratch == s->a)
 +			s_scratch = 0;
++		ear_gone(s->a);
 +		for (unsigned j = 0; j < SLOTS; j++)
 +			if (s_sl[j].mem == s->a)
 +				s_sl[j].mem = 0;
@@ -4852,16 +4973,27 @@ index 5e71ef1..fb59e75 100644
 +		ask_drop();
 +	for (unsigned k = 0; k < SLOTS; k++)
 +		bg_end(k, true);
- }
- 
--const AppDef_t *APP_BackgroundDef(void) { return s_bg; }
++}
++
 +bool APP_InBackground(const AppDef_t *a) { return slot_with(a) != SL_ALL; }
 +
 +/* the app whose code runs, 0: the system */
 +static const AppDef_t *runner(void)
 +{
 +	return s_run < SL_ALL ? s_sl[s_run].a : s_leaving ? s_leaving : s_app ? s_app : s_entering;
+ }
+ 
+-const AppDef_t *APP_BackgroundDef(void) { return s_bg; }
++uint8_t TLOG_Who(void) { return MODULES_Id(runner()); }
++const char *TLOG_AppName(uint8_t id)
++{
++	const AppDef_t *a = id ? MODULES_Find(id) : 0;
++
++	return a ? a->name : "SYSTEM";
 +}
++
++const void *APP_EarApp(void) { return s_sl[SL_LISTEN].mem; }
++bool APP_EarMine(void) { return runner() && runner() == s_sl[SL_LISTEN].mem; }
 +
 +uint8_t APP_PostId(uint8_t side)
 +{
@@ -4939,7 +5071,7 @@ index 5e71ef1..fb59e75 100644
  	APPTX_End();                         /* it is out of the run slot: out of the air too (app/apptx.c) */
  #if INPUT_ENABLE
  	INPUT_Reset(a);                      /* and its contacts are the radio's again, not another app's (app/input.c) */
-@@ -3373,24 +3644,73 @@ void APP_Evicted(const AppDef_t *a)
+@@ -3373,36 +3691,86 @@ void APP_Evicted(const AppDef_t *a)
  
  uint8_t *SCRATCH_Get(uint32_t *len)
  {
@@ -5020,7 +5152,11 @@ index 5e71ef1..fb59e75 100644
  static void app_leave(const AppDef_t *a)
  {
  	if (s_app_scan) {                    /* a scan it started ends with it */
-@@ -3401,8 +3721,8 @@ static void app_leave(const AppDef_t *a)
+ 		s_app_scan = false;
+ 		SCAN_Stop();
+ 	}
++	EAR_Back();
+ 	if (a && !s_paused) {
  		s_leaving = a;
  		a->leave();
  		s_leaving = 0;
@@ -5031,7 +5167,7 @@ index 5e71ef1..fb59e75 100644
  	}
  	/* Its contacts are the radio's again whether it has gone or gone to the background: a background app has no
  	 * contacts (app/input.c, and the owner is this app, so only its own end). What it keyed goes on only for one that
-@@ -3415,10 +3735,25 @@ static void app_leave(const AppDef_t *a)
+@@ -3415,10 +3783,26 @@ static void app_leave(const AppDef_t *a)
  	LIGHT_Reset(s_light_on);          /* the flashlight and LEDs off, the backlight as it was (app/light.c) */
  	RF_Reset(a);
  	APPDATA_Reset(a);                    /* its bytes stay in the flash, but not open to it any more (app/appdata.c) */
@@ -5045,6 +5181,7 @@ index 5e71ef1..fb59e75 100644
 +	if (a && k == SL_ALL) {
  		APPTX_End();
 -	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
++		ear_gone(a);
 +		for (unsigned j = 0; j < SLOTS; j++)
 +			if (s_sl[j].mem == a)
 +				s_sl[j].mem = 0;
@@ -5059,7 +5196,7 @@ index 5e71ef1..fb59e75 100644
  }
  
  /* DTMF that says which app what comes next is for: D, three digits made of its name, D */
-@@ -3443,6 +3778,42 @@ static bool bt_app(const AppDef_t *a)
+@@ -3443,6 +3827,42 @@ static bool bt_app(const AppDef_t *a)
  	return a && (h ? (h->flags & MOD_F_BT) != 0 : true);
  }
  
@@ -5088,7 +5225,7 @@ index 5e71ef1..fb59e75 100644
 +		uint8_t i = s->mem == s->a && s->icon ? s->icon : k == SL_BT ? SLOT_ICON_MESH : SLOT_ICON_CLOCK;
 +
 +		v[k] = !s->a || (s_bg_mode && k == SL_LISTEN) ? 0   /* a mode is on the screen as it is */
-+		       : (uint8_t)(i | (s->runs ? 0 : UI_BG_GREY) | (s->news && (gAppsUptimeMs & 512u) ? UI_BG_HID : 0));
++		       : (uint8_t)(i | (s->runs && !sampling(k) && !(k == SL_LISTEN && EAR_Held()) ? 0 : UI_BG_GREY) | (s->news && (gAppsUptimeMs & 512u) ? UI_BG_HID : 0));
 +	}
 +}
 +
@@ -5102,7 +5239,7 @@ index 5e71ef1..fb59e75 100644
  static void find_free(const AppDef_t *but)
  {
  #ifdef MOD_FINDHUB                       /* FIND HUB is an app of the apps repo since 2026-12-03 */
-@@ -3453,9 +3824,11 @@ static void find_free(const AppDef_t *but)
+@@ -3453,9 +3873,11 @@ static void find_free(const AppDef_t *but)
  
  	if (f && f != but)
  		f->leave();
@@ -5116,7 +5253,7 @@ index 5e71ef1..fb59e75 100644
  #if MON_ENABLE
  	if (gMonBt && (!but || !MODULES_Id(but)) && but != &APP_UPDATE)   /* FM: the same radio block */
  		BT_Init(0);
-@@ -3477,10 +3850,8 @@ static void mode_filters_back(void)
+@@ -3477,10 +3899,8 @@ static void mode_filters_back(void)
  
  static void mode_stop(void)
  {
@@ -5128,7 +5265,7 @@ index 5e71ef1..fb59e75 100644
  	if (s_bg_mode)
  		mode_filters_back();
  	s_bg_mode = false;
-@@ -3495,15 +3866,28 @@ static void mode_why(const char *why)
+@@ -3495,15 +3915,28 @@ static void mode_why(const char *why)
  	s_mode_why = why;
  }
  
@@ -5159,7 +5296,7 @@ index 5e71ef1..fb59e75 100644
  		mode_stop();
  	if (want && gStock.raw[SET_DUAL_WATCH] && s_dw_said != want && s_screen == SCREEN_MAIN && mode_name(want)) {
  		static char t[22];               /* a mode keeps its side: dual watch waits, and the bottom line says so */
-@@ -3522,6 +3906,12 @@ static void mode_tick(void)
+@@ -3522,6 +3955,12 @@ static void mode_tick(void)
  	if (!ok || s_mode_run || (s_mode_try && gAppsUptimeMs - s_mode_try < 3000u))
  		return;
  	s_mode_try = gAppsUptimeMs ? gAppsUptimeMs : 1u;
@@ -5172,7 +5309,7 @@ index 5e71ef1..fb59e75 100644
  	if (mode_index(want) < 0 || !(a = MODULES_Find((uint8_t)want))) {   /* not there, or its number is another app's */
  		mode_why(TR_MODE_APP_NOT_THERE);
  		return;
-@@ -3530,9 +3920,8 @@ static void mode_tick(void)
+@@ -3530,9 +3969,8 @@ static void mode_tick(void)
  		mode_why(why);                   /* "UPDATE WAITING", "APP IS DAMAGED", ... */
  		return;
  	}
@@ -5184,7 +5321,7 @@ index 5e71ef1..fb59e75 100644
  	AUDIO_Release();                     /* the wire is the mode's */
  	gAppMode = gVfo.freq;
  	gAppModeIdx = want >> 8;
-@@ -3540,10 +3929,12 @@ static void mode_tick(void)
+@@ -3540,10 +3978,12 @@ static void mode_tick(void)
  	s_mode_filters = BK4819_ReadRegister(0x2B) & 0x0700u;
  	MODULES_Open(a);
  	APPDATA_Open(a);                     /* its settings (app/appdata.h) */
@@ -5198,7 +5335,7 @@ index 5e71ef1..fb59e75 100644
  		s_mode_run = want;
  		s_mode_freq = gVfo.freq;
  		s_mode_why = 0;
-@@ -3585,17 +3976,21 @@ static bool cuts_phone(const AppDef_t *a)
+@@ -3585,17 +4025,21 @@ static bool cuts_phone(const AppDef_t *a)
  #if BT_LE_ENABLE
  	const ModHead_t *h = MODULES_HeadOf(a);
  
@@ -5221,7 +5358,7 @@ index 5e71ef1..fb59e75 100644
  	mode_stop();                         /* its RAM is the apps' */
  	AUDIO_Release();                     /* the wire is the app's, if it wants it */
  	if (!a) {                            /* not in this radio */
-@@ -3614,6 +4009,15 @@ static void app_open(const AppDef_t *a)
+@@ -3614,10 +4058,20 @@ static void app_open(const AppDef_t *a)
  		RADIO_Beep(400, 120);
  		return;
  	}
@@ -5237,7 +5374,12 @@ index 5e71ef1..fb59e75 100644
  	s_paused = false;
  	find_free(a);
  	if (a == &APP_UPDATE)
-@@ -3627,21 +4031,15 @@ static void app_open(const AppDef_t *a)
+ 		APP_BackgroundEnd();
++	EAR_Back();
+ 	sweep_end();                         /* before the app takes the receiver */
+ 	BCAST_Stop();                        /* an app has the receiver (and the FM radio app the FM block) to itself */
+ 	dw_end();
+@@ -3627,21 +4081,15 @@ static void app_open(const AppDef_t *a)
  	s_app_from = s_screen;
  	s_app = a;
  	s_call_app = 0;
@@ -5268,7 +5410,7 @@ index 5e71ef1..fb59e75 100644
  	} else
  		MODULES_Open(a);
  #if INPUT_ENABLE
-@@ -3655,6 +4053,7 @@ static void app_open(const AppDef_t *a)
+@@ -3655,6 +4103,7 @@ static void app_open(const AppDef_t *a)
  	RF_Open(a);                          /* and the radio, if it declares APP_RF (app/rf.c) */
  	APPDATA_Open(a);                     /* and its own bytes in the flash, if it is on the shelf (app/appdata.c) */
  	LAUNCH_Opening(a);                   /* a message another app left for it (app/launch.c) */
@@ -5276,7 +5418,7 @@ index 5e71ef1..fb59e75 100644
  	a->enter();
  	{
  		uint8_t id = MODULES_Id(a);
-@@ -3663,13 +4062,90 @@ static void app_open(const AppDef_t *a)
+@@ -3663,13 +4112,90 @@ static void app_open(const AppDef_t *a)
  	go(SCREEN_APP);
  }
  
@@ -5368,7 +5510,7 @@ index 5e71ef1..fb59e75 100644
  		return;
  	for (int i = 1; i < 4; i++)
  		n = n * 10u + (unsigned)(d[i] - '0');
-@@ -3777,21 +4253,35 @@ static void bg_tick(void)
+@@ -3777,21 +4303,35 @@ static void bg_tick(void)
  		s_bt_on = gMonBt;
  	bt_pair_tick();
  #endif
@@ -5413,7 +5555,7 @@ index 5e71ef1..fb59e75 100644
  		}
  	}
  	if (s_call_app && s_app && (s_call_app = s_call_app > APP_TICK_MS ? (uint16_t)(s_call_app - APP_TICK_MS) : 0) == 0)
-@@ -4268,6 +4758,8 @@ static bool key_holds(KEY_Code_t k)
+@@ -4268,6 +4808,8 @@ static bool key_holds(KEY_Code_t k)
  	                                   || (k == KEY_ACT_VM && s_key_act[K_VM]) || (k == KEY_ACT_MENU && s_key_act[K_MENU]));
  }
  
@@ -5422,7 +5564,7 @@ index 5e71ef1..fb59e75 100644
  static KEY_Code_t key_event(void)
  {
  	static KEY_Code_t last = KEY_INVALID, queued = KEY_INVALID, cand = KEY_INVALID;
-@@ -4279,6 +4771,8 @@ static KEY_Code_t key_event(void)
+@@ -4279,6 +4821,8 @@ static KEY_Code_t key_event(void)
  	raw = mon_key(raw);
  #endif
  
@@ -5431,7 +5573,7 @@ index 5e71ef1..fb59e75 100644
  	/* a new reading counts once it has stayed KEY_DEBOUNCE_MS (the loop polls every few ms now) */
  	if (raw != cand) {
  		cand = raw;
-@@ -4324,6 +4818,7 @@ static KEY_Code_t key_event(void)
+@@ -4324,6 +4868,7 @@ static KEY_Code_t key_event(void)
  	if ((k == KEY_ACT_UP || k == KEY_ACT_DOWN) && held >= 500u) {   /* repeat after 0.5 s, 10 a second */
  		if ((rep = (uint16_t)(rep + APP_TICK_MS)) >= 100u) {
  			rep = (uint16_t)(rep - 100u);
@@ -5439,7 +5581,7 @@ index 5e71ef1..fb59e75 100644
  			return k;
  		}
  	}
-@@ -4465,7 +4960,7 @@ static void draw_help(void)
+@@ -4465,7 +5010,7 @@ static void draw_help(void)
   * (a log written by stock), channel mode starts at the first filled channel. */
  enum {
  	EXT_MAGIC = 0,                   /* EXT_MAGIC_VALUE once we have saved; stock leaves it 0 */
@@ -5448,7 +5590,7 @@ index 5e71ef1..fb59e75 100644
  	EXT_CH_A = 2,                    /* 2 bytes each, little-endian, 0-998; FFFF none (A at 2, B at 4) */
  	EXT_MOD_A = 6,                   /* Modulation_t (A at 6, B at 7) */
  	EXT_TXLOCK = 8,                  /* TxLock_t + 1 (radio/txlock.h); 0 = not set */
-@@ -4611,8 +5106,9 @@ static void start_from_stock(void)
+@@ -4611,8 +5156,9 @@ static void start_from_stock(void)
  			*SET_ITEMS[i].var = 0;
  	if (gStock.raw[SET_SQUELCH] <= 9)
  		gVfo.squelch = gStock.raw[SET_SQUELCH];
@@ -5460,7 +5602,7 @@ index 5e71ef1..fb59e75 100644
  	/* stored + 1, so the 0 of a log saved before these bytes existed means "not set"; bad values fall back to HAM */
  	if (ext_ok() && gStock.ext[EXT_TXLOCK] && gStock.ext[EXT_REGION])
  		TXLOCK_Set((TxLock_t)(gStock.ext[EXT_TXLOCK] - 1u), (Region_t)(gStock.ext[EXT_REGION] - 1u));
-@@ -4808,7 +5304,7 @@ static void save_now(void)
+@@ -4808,7 +5354,7 @@ static void save_now(void)
  	bool mode_ok = mode_save();          /* private choices must reach flash before the stock fallback */
  	side_save();
  	gStock.ext[EXT_MAGIC] = EXT_MAGIC_VALUE;
@@ -5469,16 +5611,18 @@ index 5e71ef1..fb59e75 100644
  	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
  	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
  	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? (gUpdAuto + 1u) << 2 : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
-@@ -4893,6 +5389,8 @@ static void save_soon(void)
+@@ -4893,6 +5439,10 @@ static void save_soon(void)
  
  void APP_Init(void)
  {
 +	slots_init();
++	EAR_Init();
++	TLOG_Init();
 +	POST_Init();                        /* its RAM is not cleared at start-up (app/post.h) */
  	skip_clear();                       /* .ram2 is not cleared at start-up */
  	MODULES_Init();
  	APP_HeardClear();
-@@ -4950,12 +5448,15 @@ void APP_Init(void)
+@@ -4950,12 +5500,15 @@ void APP_Init(void)
  	SHELF_Init();
  	MODULES_Reshelve();
  	gAppsFlashOk = s_xf_ok;
@@ -5496,7 +5640,7 @@ index 5e71ef1..fb59e75 100644
  	}
  	if (s_xf_ok) {
  		uint8_t *cal = gScratch;         /* copied by CALIB_Set; nothing has the scratch RAM yet at power-on */
-@@ -5100,6 +5601,9 @@ static bool tx_busy_locked(void)
+@@ -5100,6 +5653,9 @@ static bool tx_busy_locked(void)
  
  static void key_action(uint8_t a)
  {
@@ -5506,7 +5650,7 @@ index 5e71ef1..fb59e75 100644
  	switch (a) {
  	case KA_MONITOR: RADIO_Monitor(!RADIO_MonitorOn()); break;
  	case KA_TEMP_SKIP: temp_skip(); break;
-@@ -5170,8 +5674,10 @@ static void key_action(uint8_t a)
+@@ -5170,8 +5726,10 @@ static void key_action(uint8_t a)
  			app_open(MODULES_Find((uint8_t)(a - KA_APP0)));
  		return;
  	}
@@ -5519,7 +5663,7 @@ index 5e71ef1..fb59e75 100644
  	light_wake();
  	changed();
  #if SETTINGS_ENABLE_SAVE
-@@ -5261,7 +5767,7 @@ static void eq_tick(bool ptt)
+@@ -5261,7 +5819,7 @@ static void eq_tick(bool ptt)
   *  - Battery save (MENU -> BAT SAVE): after BSAVE_IDLE_MS idle on the main screen, listen 100 ms, off n x 100 ms.
   *  - Sleep, after F4HWN's SetOff (MENU -> SLEEP, or SLEEP NOW): after the set time the last 10 s blink the
   *    backlight; then the panel sleeps, the backlight is off, listen SLEEP_LISTEN_MS, off SLEEP_OFF_MS; the red
@@ -5528,14 +5672,23 @@ index 5e71ef1..fb59e75 100644
   *    The charger wakes it too. With CHG SLEEP off the time does not run while it is charged (SLEEP NOW still works): it
   *    does from the unplugging on, SLEEP_AGAIN_MS of it if the charger had woken it.
   *    A signal wakes it too; SLEEP_AGAIN_MS after that signal it sleeps again (2026-11-29: before, it stayed up for the
-@@ -5439,19 +5945,96 @@ static void sleep_wake(void)
+@@ -5411,7 +5969,8 @@ static void sleep_enter(void)
+ 	ST7735S_Sleep(true);
+ 	AUDIO_Release();
+ #if APP_FM_ENABLE
+-	FMRX_BeepOff();                      /* no DAC current while asleep (an open FM radio keeps it) */
++	if (!EAR_Wants())
++		FMRX_BeepOff();                  /* no DAC current while asleep (an open FM radio keeps it) */
+ #endif
+ 	if (sleep_rx_free())
+ 		duty_start();
+@@ -5439,18 +5998,95 @@ static void sleep_wake(void)
  	light_wake();
  }
  
 -static uint16_t s_news_ms;
 +static uint16_t s_news_ms;               /* NEWS LIGHT off: what is left of the green one's three blinks */
- 
--/* an app has news: the screen on, the green LED three times */
++
 +/* NEWS LIGHT: both LEDs together, which looks yellow, twice. Bright when the news comes, then every NEWS_EVERY_MS for as long as
 + * the envelope is up, dim: the red LED has no PWM (driver/ledpwm.h), so a dim blink is a short one, one tick of NEWS_DIM_MS or
 + * more, which the eye takes for a weak one. Only while the receiver waits: with the squelch open or on the air the LEDs are the
@@ -5548,7 +5701,8 @@ index 5e71ef1..fb59e75 100644
 +static uint8_t  s_nl_step;               /* 0 none, 1 on, 2 between, 3 on */
 +static bool     s_nl_bright;
 +static uint16_t s_nl_ms;                 /* in this step; with none, since the last blink */
-+
+ 
+-/* an app has news: the screen on, the green LED three times */
 +static void news_first(void)
 +{
 +	s_nl_first = 1;
@@ -5614,8 +5768,8 @@ index 5e71ef1..fb59e75 100644
 -		s_news = s_bg;
 +	if (s_run < SLOTS)                   /* the envelope is for the app that says it, and none for the open one: it is there */
 +		s_sl[s_run].news = true;
- }
- 
++}
++
 +/* its news has been read somewhere else (an app beside it that shows it): the envelope off. Only its own */
 +static void news_read(void)
 +{
@@ -5624,13 +5778,12 @@ index 5e71ef1..fb59e75 100644
 +		if (!news_any())
 +			s_nl_first = 0;
 +	}
-+}
+ }
 +const NewsFeature_t gNewsFeature = { sizeof(NewsFeature_t), NEWS_FEATURE_REV, news_read };
-+
+ 
  /* Awake, the CPU may stop between two ticks (system.h gSystemRest = 2: the tick stays 2 ms, the time is waited out with the
   * core's idle instruction and not in a loop). Not while: an idle hook runs between ticks (the FM radio's RDS, broadcast
-  * FM), an update, a real-time RF session, the timer runs at another clock (the FM radio, an app's fast clock), the wire runs, or
-@@ -5492,7 +6075,8 @@ static void sleep_tick(bool busy)
+@@ -5492,7 +6128,8 @@ static void sleep_tick(bool busy)
  	}
  	if (s_asleep) {                      /* the red LED on for 50 ms every 5 s */
  		s_blink_ms = (uint16_t)(((unsigned)s_blink_ms + APP_TICK_MS) % 5000u);
@@ -5640,7 +5793,7 @@ index 5e71ef1..fb59e75 100644
  		if (sleep_rx_free())
  			duty_tick(SLEEP_OFF_MS, SLEEP_LISTEN_MS);
  		/* the charger comes: the screen on, as with a signal. 300 ms after a listen window the battery is calm again */
-@@ -5515,12 +6099,13 @@ static void sleep_tick(bool busy)
+@@ -5515,12 +6152,13 @@ static void sleep_tick(bool busy)
  		return;
  	}
  	s_blink_ms = (uint16_t)(((unsigned)s_blink_ms + APP_TICK_MS) % 5000u);
@@ -5656,7 +5809,49 @@ index 5e71ef1..fb59e75 100644
  	}
  	if (BATTERY_Charging() && !s_chg_sleep)
  		s_idle_sleep_ms = 0;             /* and no battery save: the receiver's going on and off would hide the unplugging */
-@@ -5996,7 +6581,7 @@ static void home_tick(bool ptt)
+@@ -5541,7 +6179,7 @@ static void sleep_tick(bool busy)
+ 			return;
+ 		}
+ 	}
+-	if (bs && s_screen == SCREEN_MAIN && !BCAST_On() && !s_mode_run && s_idle_sleep_ms >= BSAVE_IDLE_MS) {
++	if (bs && s_screen == SCREEN_MAIN && !BCAST_On() && !EAR_Wants() && !s_mode_run && s_idle_sleep_ms >= BSAVE_IDLE_MS) {
+ 		duty_start();
+ 		duty_tick((uint16_t)(bs * 100u), BSAVE_LISTEN_MS);
+ 	} else
+@@ -5762,7 +6400,7 @@ static bool hears(void) { return s_app == &APP_UPDATE || IS_RF_APP || IS_METER |
+ /* the receiver is free for the duty cycle: no app plays or records with it */
+ static bool sleep_rx_free(void)
+ {
+-	if (BCAST_On())
++	if (BCAST_On() || EAR_Wants())
+ 		return false;
+ 	if (s_screen != SCREEN_APP || !s_app || s_paused)
+ 		return true;
+@@ -5863,6 +6501,23 @@ static bool incoming(void)
+ 	return true;
+ }
+ 
++/* app/ear.c: may the listening slot's app send the receiver away for a moment? */
++uint8_t APP_EarMay(void)
++{
++	const AppDef_t *a = s_screen == SCREEN_APP && !s_paused ? s_app : 0;
++
++	if (RADIO_State() == RADIO_TX || s_ptt_down || s_tail_ms || s_eot || s_tx_swapped || s_peek || s_key_near || s_ask.kind || s_bg_mode
++	    || BCAST_On() || RADIO_OverlayOn() || RADIO_MonitorOn() || RADIO_Probing() || RADIO_RxAsleep() || s_duty_on || s_tscan || s_sweep
++	    || UPD_Busy() || RF_SessionActive()
++#if APP_FM_ENABLE
++	    || FMRX_Beeping()
++	    || (a && a == MODULES_Find(MOD_FMRADIO))
++#endif
++	    || (a && a != s_sl[SL_LISTEN].mem && hears() && !home_open()))   /* a home app shows the radio's own channel, as the main screen */
++		return APP_EAR_NO;
++	return RADIO_State() == RADIO_RX_OPEN ? APP_EAR_CALL : APP_EAR_QUIET;
++}
++
+ static bool in_app(void) { return s_app && (s_screen == SCREEN_APP || s_screen == SCREEN_HELP); }
+ 
+ /* no ticks and keys for the app: it was left for a call, the call is on the other side and the app listens to the
+@@ -5996,7 +6651,7 @@ static void home_tick(bool ptt)
  	uint8_t id = HOME_Get();
  	const AppDef_t *a;
  
@@ -5665,7 +5860,7 @@ index 5e71ef1..fb59e75 100644
  		return;
  	if (RADIO_State() == RADIO_TX || s_tx_swapped || s_tail_ms || s_eot || s_entry_len || SCAN_Active() || s_tscan
  	    || UPD_WantsScreen())
-@@ -6007,7 +6592,7 @@ static void home_tick(bool ptt)
+@@ -6007,7 +6662,7 @@ static void home_tick(bool ptt)
  		return;
  	}
  	app_open(a);
@@ -5674,7 +5869,7 @@ index 5e71ef1..fb59e75 100644
  		s_home_skip = true;              /* it did not load: the normal screen until the next power-on */
  }
  
-@@ -6077,6 +6662,7 @@ void APP_Tick(void)
+@@ -6077,6 +6732,7 @@ void APP_Tick(void)
  	bool ptt;
  
  	SYSTEM_WatchdogClear();
@@ -5682,7 +5877,16 @@ index 5e71ef1..fb59e75 100644
  	if (RF_SessionActive())
  		gSystemRest = false;              /* the real-time session keeps the 2 ms loop; never rest */
  	if (UPD_WantsScreen() && RADIO_State() != RADIO_TX) {   /* the PC has an update: ask (app/updater.h) */
-@@ -6342,6 +6928,11 @@ void APP_Tick(void)
+@@ -6240,6 +6896,8 @@ void APP_Tick(void)
+ 			note(TR_LATCHED, COLOR_WARN);
+ 	}
+ 	ptt = ptt_a || ptt_b;
++	if (ptt)
++		EAR_Back();
+ 	if (ptt && s_screen == SCREEN_APP && s_app && s_call_ms && !s_ptt_down && !RADIO_Probing())
+ 		s_ptt_call = true;               /* answering a call shown on the app's bar: each PTT its side, the app stays */
+ 	if (s_ptt_call)
+@@ -6342,6 +7000,11 @@ void APP_Tick(void)
  		while (radio_ms >= 10u) {
  			radio_ms = (uint16_t)(radio_ms - 10u);
  			gRadioAmFix = s_am_fix && !s_app;   /* not under an app: some read the level */
@@ -5694,7 +5898,7 @@ index 5e71ef1..fb59e75 100644
  			RADIO_Tick();
  		}
  	}
-@@ -6364,7 +6955,7 @@ void APP_Tick(void)
+@@ -6364,7 +7027,7 @@ void APP_Tick(void)
  	/* What is keyed because an app asked for it: not while PTT is held (voice, even under a ptt_stays app) and not
  	 * through the tail or the PTT-ID code after it. That is what the ceiling counts, so the radio's own
  	 * transmissions keep the TX TIMEOUT rule and nothing else (app/apptx.c). */
@@ -5703,7 +5907,50 @@ index 5e71ef1..fb59e75 100644
  	if (APPTX_Tick(APP_TICK_MS, app_tx, gStock.raw[SET_TOT])) {
  		gTotTx.tot_hit = gTotTx.tx_refused = true;
  		gTotTx.tx_why = TR_TX_TIME_OUT;
-@@ -6519,7 +7110,7 @@ void APP_Tick(void)
+@@ -6408,7 +7071,7 @@ void APP_Tick(void)
+ 		s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !RADIO_OverlayOn() && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]
+ 	            || RADIO_State() == RADIO_TX || s_tail_ms || s_peek_held || DW_Waiting() || (!s_peek && RADIO_Carrier())
+ 	            || sq_open || cw_shown() || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
+-	if (!s_duty_on && !RADIO_OverlayOn()) /* not while broadcast FM or the APP_RF overlay owns receive */
++	if (!s_duty_on && !RADIO_OverlayOn() && !EAR_Away()) /* not while broadcast FM or the APP_RF overlay owns receive */
+ 		dw_tick(ptt || RADIO_MonitorOn() || sq_open || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]   /* a mode keeps its side */
+ 		        || !(s_screen == SCREEN_MAIN || (s_screen == SCREEN_APP && dw_in_app()))
+ 		        || RADIO_State() == RADIO_TX || (s_screen == SCREEN_MAIN && cw_shown()) || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
+@@ -6422,7 +7085,7 @@ void APP_Tick(void)
+ 	lcd_follow();
+ 	if (ptt)
+ 		SCAN_Stop();
+-	else
++	else if (!EAR_Away())
+ 		scan_tick();
+ 	if (!SCAN_Active())
+ 		sweep_end();
+@@ -6440,10 +7103,11 @@ void APP_Tick(void)
+ 		s_batt_ticks = 0;
+ 		SCANSKIP_Tick(&s_skip, SYSTEM_Ms());
+ 		BATTERY_Set(sum == 0xFFFFFFFFu ? 0xFFFF : (uint16_t)(sum / 32u));
+-		/* what draws current: while a station is heard or an app plays it changes all the time */
++		/* what draws current: while a station is heard or an app plays it changes all the time. A home app counts as the main screen:
++		 * it is open all day, and neither the charger nor a full battery would ever be seen */
+ 		bool was = BATTERY_Charging();
+ 		uint8_t full = BATTERY_Full();
+-		BATTERY_Watch(sum, s_asleep || s_app || RADIO_State() == RADIO_RX_OPEN ? 0
++		BATTERY_Watch(sum, s_asleep || (s_app && !home_open()) || RADIO_State() == RADIO_RX_OPEN ? 0
+ 		              : 1u | (uint32_t)RADIO_State() << 1 | (uint32_t)s_light_on << 5 | (uint32_t)s_lamp_mode << 6 | (uint32_t)SCAN_Active() << 8
+ 		                | (uint32_t)s_screen << 9);
+ 		batcal_save(full);
+@@ -6465,6 +7129,10 @@ void APP_Tick(void)
+ 	}
+ 
+ 	k = key_event();
++	if ((s_key_near || s_key_held != KEY_INVALID) && EAR_Key(s_key_held != KEY_INVALID, s_app && s_app == s_sl[SL_LISTEN].mem)) {
++		k = KEY_INVALID;                   /* it ended what an app in the background played, no more */
++		s_wait_release = true;
++	}
+ #if INPUT_ENABLE
+ 	INPUT_Tick(gAppsUptimeMs, s_key_held, app_ptt, raw_ptt | s_ptt_filtered);
+ 	/* a key an app claimed is that app's: it is read through the feature's down() and edges() and goes no further here
+@@ -6519,7 +7187,7 @@ void APP_Tick(void)
  		APP_KeyLock(!gStock.raw[SET_KEY_LOCK]);
  		k = KEY_INVALID;
  	} else if (k != KEY_INVALID && gStock.raw[SET_KEY_LOCK]
@@ -5712,7 +5959,7 @@ index 5e71ef1..fb59e75 100644
  	           && k != KEY_LONG(KEY_ACT_LAMP)
  	           && !(s_screen == SCREEN_HELP && k == KEY_ACT_EXIT)) {
  		/* the flashlight and its help still work while locked; so do the menu a power-on key opens, an update's
-@@ -6552,8 +7143,9 @@ void APP_Tick(void)
+@@ -6552,9 +7220,11 @@ void APP_Tick(void)
  	}
  	if (k != KEY_INVALID || ptt)
  		s_by_signal = false;
@@ -5721,9 +5968,11 @@ index 5e71ef1..fb59e75 100644
  		find_tick();
 +	ask_tick(ptt);
  	mode_tick();
++	EAR_Tick();
  	bg_tick();
  	if (k != KEY_INVALID || ptt)
-@@ -6569,7 +7161,11 @@ void APP_Tick(void)
+ 		s_call_app = 0;
+@@ -6569,7 +7239,11 @@ void APP_Tick(void)
  		save_soon();
  	if (s_fm_wait && (s_fm_wait = s_fm_wait > APP_TICK_MS ? (uint16_t)(s_fm_wait - APP_TICK_MS) : 0) == 0)
  		save_soon();                     /* the FM station has settled */
@@ -5736,7 +5985,7 @@ index 5e71ef1..fb59e75 100644
  #endif
  	if (s_note_ms)
  		s_note_ms = s_note_ms > APP_TICK_MS ? s_note_ms - APP_TICK_MS : 0;
-@@ -6579,9 +7175,22 @@ void APP_Tick(void)
+@@ -6579,9 +7253,22 @@ void APP_Tick(void)
  	}
  	if (k != KEY_INVALID && (k != KEY_EQUALS || s_screen == SCREEN_APP) && !ptt && !s_tx_swapped) {
  		/* = is eq_tick's on the main screen; an app gets it as a key */
@@ -5762,7 +6011,7 @@ index 5e71ef1..fb59e75 100644
  			if (s_screen != SCREEN_MAIN)
  				lamp_step();
  			else if (!s_entry_len)
-@@ -6650,6 +7259,8 @@ void APP_Tick(void)
+@@ -6650,6 +7337,8 @@ void APP_Tick(void)
  			s_fkey = false;
  			key_menu(k == KEY_LONG(KEY_ACT_EXIT) ? k : KEY_BASE(k));
  		}
@@ -5771,7 +6020,7 @@ index 5e71ef1..fb59e75 100644
  	}
  
  	eq_tick(ptt);
-@@ -6660,17 +7271,27 @@ void APP_Tick(void)
+@@ -6660,18 +7349,28 @@ void APP_Tick(void)
  		saving = s_save_due;             /* a change still to be written: stay awake until it is */
  #endif
  		/* every screen sleeps the same way (Sean, 2026-11-27); an app keeps running with its screen off */
@@ -5790,6 +6039,7 @@ index 5e71ef1..fb59e75 100644
  	status_fill();
  	if (s_redraw)
  		UI_StatusHide();                   /* the screen draws its bar again, or has none */
+-	if (s_screen == SCREEN_APP && s_app && RADIO_Probing() && incoming()) {   /* a call: the receiver goes to it */
 +	if (s_ask.kind) {                      /* over whatever screen there is */
 +		if (s_redraw && !s_asleep && s_ask.kind != ASK_MOVE) {
 +			draw_ask();
@@ -5797,9 +6047,48 @@ index 5e71ef1..fb59e75 100644
 +		}
 +		return;
 +	}
- 	if (s_screen == SCREEN_APP && s_app && RADIO_Probing() && incoming()) {   /* a call: the receiver goes to it */
++	if (s_screen == SCREEN_APP && s_app && RADIO_Probing() && !EAR_Away() && incoming()) {   /* a call: the receiver goes to it */
  		TEXT_End();
  		s_app->leave();
+ #if INPUT_ENABLE
+diff --git a/src/app/appdata.c b/src/app/appdata.c
+index 729d7f0..cc91fde 100644
+--- a/src/app/appdata.c
++++ b/src/app/appdata.c
+@@ -231,3 +231,21 @@ uint32_t APP_Save(uint32_t key, const void *buf, uint32_t len)
+ 	s_data.seq = seq;
+ 	return len;
+ }
++
++uint32_t APPDATA_For(const void *owner, uint32_t key, void *to, const void *from, uint32_t len)
++{
++	const void *was = s_data.owner;
++	uint32_t lo = s_data.lo, hi = s_data.hi, seq = s_data.seq, n;
++	uint8_t id = s_data.id, flags = s_data.flags;
++
++	APPDATA_Open(owner);
++	n = to ? APP_Load(key, to, len) : APP_Save(key, from, len);
++	s_data.owner = was;
++	s_data.lo = lo;
++	s_data.hi = hi;
++	if (was != owner)                    /* its newest record is this one now */
++		s_data.seq = seq;
++	s_data.id = id;
++	s_data.flags = flags;
++	return n;
++}
+diff --git a/src/app/appdata.h b/src/app/appdata.h
+index aee030b..a2a9e30 100644
+--- a/src/app/appdata.h
++++ b/src/app/appdata.h
+@@ -62,5 +62,7 @@ void     APPDATA_Foreground(bool fg);
+ uint32_t APP_Capacity(void);
+ uint32_t APP_Load(uint32_t key, void *buf, uint32_t len);
+ uint32_t APP_Save(uint32_t key, const void *buf, uint32_t len);
++/* Another app's own (one in the background, app/ear.h): to: load, else save from. */
++uint32_t APPDATA_For(const void *owner, uint32_t key, void *to, const void *from, uint32_t len);
+ 
+ #endif
 diff --git a/src/app/apps.h b/src/app/apps.h
 index 10fdb48..b25112b 100644
 --- a/src/app/apps.h
@@ -5819,6 +6108,422 @@ index 10fdb48..b25112b 100644
  void APP_Evicted(const AppDef_t *a);     /* the system: the run slot (module/shelf.h) is about to be written, and it is in there */
  /* DTMF D, three digits, D, heard on the main screen opens the ptt_stays app whose name makes those digits (app.c app_code; textcore.c sends it) */
  void        APP_TimerSet(uint8_t which, const AppTimer_t *t);
+diff --git a/src/app/battery.c b/src/app/battery.c
+index 878126c..fe4249d 100644
+--- a/src/app/battery.c
++++ b/src/app/battery.c
+@@ -49,7 +49,9 @@ uint16_t BATTERY_Millivolts(void)
+ static uint8_t s_full_raw;       /* learned full voltage; 0 uses FULL_MIN */
+ static uint8_t s_full_candidate, s_full_seconds;
+ 
+-#define FULL_MIN  177u           /* 7.7 V: 3.85 V a cell. Lower is not a charged battery, and would hide an empty one */
++/* 8.3 V, what two full cells read at rest (the curve's 4.15 V a cell). It was 177 (7.7 V, 3.85 V a cell), and until a fuller battery
++ * had been seen for minutes 7.7 V read 100 %, though it is about two thirds. A lower value kept by such a build is refused. */
++#define FULL_MIN  191u
+ #define FULL_MAX  202u           /* 8.8 V */
+ #define FULL_HOLD_SECONDS 60u    /* one-second watch intervals; keep within 1..255 */
+ 
+diff --git a/src/app/battery.h b/src/app/battery.h
+index b2a6141..0523931 100644
+--- a/src/app/battery.h
++++ b/src/app/battery.h
+@@ -30,9 +30,9 @@ bool    BATTERY_Charging(void);
+ void    BATTERY_Slept(void);
+ bool    BATTERY_WatchSleep(uint32_t sum16);
+ uint8_t BATTERY_Percent(void);            /* 0..100 from a Li-ion discharge curve, the learned full voltage as 100 % (battery.c) */
+-/* Full voltage starts at about 7.7 V and rises after 60 seconds above it at a steady awake load.
++/* Full voltage starts at about 8.3 V and rises after 60 seconds above it at a steady awake load.
+  * The lowest reading in that interval is kept. TX recovery and sleep do not count. app.c saves increases.
+- * SetFull restores the saved eight-bit ADC value (177..202); 0 resets the default, invalid values return false. */
++ * SetFull restores the saved eight-bit ADC value (191..202); 0 resets the default, invalid values return false. */
+ bool    BATTERY_SetFull(uint8_t raw);
+ uint8_t BATTERY_Full(void);
+ 
+diff --git a/src/app/ear.c b/src/app/ear.c
+new file mode 100644
+index 0000000..80c5559
+--- /dev/null
++++ b/src/app/ear.c
+@@ -0,0 +1,301 @@
++/* Open-UV5R-Mini: the receiver and its sound for the app of the listening slot. See app/ear.h. */
++#include "app/ear.h"
++#include "app/appdata.h"
++#include "app/apps.h"
++#include "driver/bk4819.h"
++#include "driver/wire.h"
++#include "radio/radio.h"
++#if APP_FM_ENABLE
++#include "platform/jl_sdk/fmrx.h"
++#endif
++#ifdef EAR_SIM
++#include "bsp/ac695n.h"
++#endif
++
++#ifndef EAR_RAM
++#define EAR_RAM __attribute__((section(".sparelow")))   /* RAM nothing else has (firmware.ld): not cleared at start-up */
++#endif
++#define LONGEST  180000u                 /* ms: nobody keeps the receiver for ever */
++#define KEY_MS   400u                    /* after a key: its beep uses the output the sound input needs */
++#define REST     ((414 - 512) * 16)      /* where the input rests on an NRFB radio */
++
++static struct {
++	uint32_t f, since, key_at, ok_at;
++	EarSound_t *to;
++	int32_t  rest;                       /* the mean reading over 85 ms, times 2048 */
++	const char *why;
++	int16_t  fir[64], last;
++	uint16_t af;                         /* the radio's own, while muted for a beep on its channel */
++	uint8_t  at, third, equal;
++	uint8_t  how;
++	bool     away, tap, loud, muted, alarm, used;
++#ifdef EAR_SIM
++	uint32_t sim;
++#endif
++} s EAR_RAM;
++
++/* 63 taps, flat to 3.5 kHz, 38 dB down at 4.5 kHz and 60 at 5; half of them, the last is the middle */
++static const int16_t FIR[32] = {
++	7, -7, -25, -22, 16, 57, 48, -28, -106, -90, 42, 179, 156, -60, -285, -257,
++	78, 436, 410, -96, -660, -653, 112, 1025, 1085, -125, -1766, -2108, 134, 4543, 8947, 10794
++};
++
++/* In the sampler's interrupt: 24,000 readings a second to 8,000. A held-up sampler repeats the last reading (driver/wire.c): of four or
++ * more equal ones only the first was heard, and the rest level goes in for the others. No tone at all is better than a wrong one. */
++static void feed(const int16_t *x, uint32_t n)
++{
++	EarSound_t *to = s.to;
++
++	for (uint32_t i = 0; i < n; i++) {
++		int16_t v = x[i], level = (int16_t)(s.rest / 2048);
++
++		s.equal = v == s.last ? (uint8_t)(s.equal < 200u ? s.equal + 1u : s.equal) : 0;
++		s.last = v;
++		s.rest += v - level;
++		if (s.equal == 3u) {             /* the ones before it too */
++			s.fir[(s.at - 1u) & 63u] = s.fir[(s.at - 2u) & 63u] = level;
++			to->gaps++;
++		}
++		s.fir[s.at] = s.equal >= 3u ? level : v;
++		s.at = (uint8_t)((s.at + 1u) & 63u);
++		if (++s.third == 3u) {
++			unsigned a = s.at + 1u, b = s.at + 63u;   /* the oldest and the newest of the 63 */
++			int32_t y = 0;
++
++			s.third = 0;
++			for (unsigned k = 0; k < 31u; k++, a++, b--)
++				y += FIR[k] * (s.fir[a & 63u] + s.fir[b & 63u]);
++			y += FIR[31] * s.fir[a & 63u];
++			to->ring[to->w & (to->len - 1u)] = (int16_t)(y >> 15);
++			to->w++;
++		}
++	}
++}
++
++static void tap_off(void)
++{
++	if (!s.tap)
++		return;
++	s.tap = false;
++#if APP_FM_ENABLE
++	APP_WireStop();
++#endif
++}
++
++static bool tap_on(EarSound_t *to)
++{
++	if (s.tap && s.to == to)
++		return true;
++	tap_off();
++	s.why = "AUDIO INPUT IN USE";
++	if (WIRE_On() || !to || !to->ring || !to->len || to->len & (to->len - 1u))
++		return false;
++	s.to = to;
++	s.equal = s.third = 0;
++	for (unsigned i = 0; i < 64u; i++)
++		s.fir[i] = (int16_t)(s.rest / 2048);
++#if APP_FM_ENABLE
++	if (!APP_WireStartIn(feed)) {
++		s.why = "AUDIO OUTPUT IN USE";
++		return false;
++	}
++#endif
++#ifdef EAR_SIM
++	s.sim = gAppsUptimeMs;
++#endif
++	s.tap = true;
++	s.why = 0;
++	return true;
++}
++
++static void unmute(void)                 /* the radio's own channel is heard again */
++{
++	if (s.muted && !s.away && RADIO_State() == RADIO_RX_OPEN)
++		BK4819_WriteRegister(0x47, s.af);
++	s.muted = false;
++}
++
++static void af(bool on)
++{
++	uint16_t r = (uint16_t)(BK4819_ReadRegister(0x47) & ~0x0F00u);
++
++	BK4819_WriteRegister(0x47, on ? (uint16_t)(r | 0x0100u) : r);
++}
++
++void EAR_Back(void)
++{
++	tap_off();
++	unmute();
++	s.loud = s.alarm = false;
++	if (s.away) {
++		s.away = false;
++		RADIO_ProbeEnd();
++	}
++}
++
++static int look(uint32_t f, uint8_t how, EarSound_t *to)
++{
++	uint8_t may;
++
++	if (!APP_EarMine())
++		return EAR_BUSY;
++	s.used = true;
++	s.how = how;
++	if (s.away && s.f == f)
++		return tap_on(to) ? EAR_THERE : EAR_BUSY;
++	if (!f && s.tap && !s.away && s.to == to && APP_EarMay() == APP_EAR_CALL) {   /* it goes on */
++		s.ok_at = gAppsUptimeMs;
++		return EAR_THERE;
++	}
++	EAR_Back();
++	may = gAppsUptimeMs - s.key_at < KEY_MS ? APP_EAR_NO : APP_EarMay();
++	if (may == APP_EAR_NO)
++		return EAR_BUSY;
++	if (!f) {
++		s.ok_at = gAppsUptimeMs;
++		return may != APP_EAR_CALL ? EAR_NOTHING : tap_on(to) ? EAR_THERE : EAR_BUSY;
++	}
++	if (may == APP_EAR_CALL && !(how & EAR_CALLS))
++		return EAR_BUSY;
++	s.ok_at = gAppsUptimeMs;
++	RADIO_Lend();
++	if (!RADIO_Probing())
++		return EAR_BUSY;
++	s.away = true;
++	s.f = f;
++	s.since = gAppsUptimeMs;
++	if (how & EAR_PEEK && !RADIO_PeekAt(f, how & EAR_NARROW)) {
++		EAR_Back();
++		return EAR_NOTHING;
++	}
++	if (!tap_on(to)) {
++		EAR_Back();
++		return EAR_BUSY;
++	}
++	if (!(how & EAR_PEEK))
++		(void)RADIO_ProbeRssi(f, 100);
++	BK4819_SetFilterBandwidth(how & EAR_NARROW);
++	BK4819_WriteRegister(0x51, 0);       /* no sub-audio */
++	BK4819_WriteRegister(0x48, 0xB2BF);  /* always the same gain, whatever the volume setting, AUTO VOLUME or HISS CUT did */
++	af(true);                            /* its sound on; the speaker stays off */
++	return EAR_THERE;
++}
++
++static void back(void)
++{
++	if (APP_EarMine())
++		EAR_Back();
++}
++
++static bool play(void)
++{
++	Modulation_t m = gVfo.mod;
++
++	if (!APP_EarMine() || !s.away)
++		return false;
++	gVfo.mod = MOD_FM;                   /* a side on AM would be heard as AM there */
++	RADIO_ProbeListen(s.f);
++	gVfo.mod = m;
++	BK4819_SetFilterBandwidth(s.how & EAR_NARROW);
++	s.loud = true;
++	s.alarm = false;
++	(void)tap_on(s.to);
++	return true;
++}
++
++static bool beep(uint16_t hz, uint16_t ms)
++{
++	if (!APP_EarMine() || RADIO_State() == RADIO_TX)
++		return false;
++	tap_off();
++	s.alarm = s.away;
++	if (s.away && s.loud) {
++		RADIO_ProbeListen(0);
++		s.loud = false;
++	} else if (s.away)
++		af(false);
++	else if (!s.muted && RADIO_State() == RADIO_RX_OPEN) {
++		s.af = BK4819_ReadRegister(0x47);
++		s.muted = true;
++		af(false);
++	}
++	RADIO_Beep(hz, ms);
++	return true;
++}
++
++static uint32_t state(void)
++{
++	return (s.away ? EAR_AWAY : RADIO_State() == RADIO_RX_OPEN && !RADIO_Lent() ? EAR_OPEN : 0u) | (s.tap ? EAR_TAP : 0u) | (s.loud ? EAR_LOUD : 0u)
++#if APP_FM_ENABLE
++	       | (FMRX_Beeping() ? EAR_BEEPS : 0u)
++#endif
++	       ;
++}
++
++static uint32_t load(uint32_t key, void *to, uint32_t len) { return APP_EarMine() ? APPDATA_For(APP_EarApp(), key, to, 0, len) : 0; }
++static uint32_t save(uint32_t key, const void *from, uint32_t len)
++{
++	return APP_EarMine() && !(state() & (EAR_AWAY | EAR_TAP | EAR_BEEPS)) && RADIO_State() != RADIO_TX
++	       ? APPDATA_For(APP_EarApp(), key, 0, from, len) : 0;   /* an erase holds everything up for some 50 ms */
++}
++static void say(const char *text, uint16_t color)
++{
++	if (APP_EarMine())
++		APP_ModeSay(text, color);
++}
++static const char *why(void) { return s.why; }
++
++const EarFeature_t gEarFeature = { sizeof(EarFeature_t), EAR_FEATURE_REV, look, back, play, beep, state, load, save, say, why, APP_Said };
++
++void EAR_Init(void)
++{
++	uint8_t *p = (uint8_t *)&s;
++
++	for (unsigned i = 0; i < sizeof s; i++)
++		p[i] = 0;
++	s.rest = REST * 2048;
++	s.key_at = 0u - KEY_MS;
++}
++
++void EAR_Tick(void)
++{
++#ifdef EAR_SIM                           /* the emulator has no Timer 1 interrupt: as many blocks as the clock says */
++	int16_t x[32];
++
++	for (unsigned n = 0; s.tap && n < 60u && (gAppsUptimeMs - s.sim) * 3u >= 4u; n++) {
++		s.sim = gAppsUptimeMs - s.sim > 200u ? gAppsUptimeMs : s.sim;
++		for (unsigned i = 0; i < 32u; i++)
++			x[i] = (int16_t)(((int)(REG32(0x001E3104u) & 0x3FFu) - 512) * 16);
++		feed(x, 32);
++		s.sim += 1u + (n % 3u == 2u);
++	}
++#endif
++	if (s.away && !RADIO_Probing()) {    /* the radio transmitted */
++		s.away = false;
++		EAR_Back();
++	}
++	if (s.away && gAppsUptimeMs - s.since > LONGEST)
++		EAR_Back();
++}
++
++bool EAR_Away(void) { return s.away; }
++
++bool EAR_Key(bool down, bool own)
++{
++	bool playing = s.loud || s.alarm;
++
++	s.key_at = gAppsUptimeMs;
++	if (!s.away || (playing && (own || !down)))   /* the app's own page stops it by itself; else once it counts as pressed */
++		return false;
++	EAR_Back();
++	return playing;
++}
++
++bool EAR_Wants(void) { return s.used; }
++bool EAR_Held(void) { return s.used && !s.away && gAppsUptimeMs - s.ok_at > 8000u; }
++
++void EAR_Gone(void)
++{
++	EAR_Back();
++	s.used = false;
++}
+diff --git a/src/app/ear.h b/src/app/ear.h
+new file mode 100644
+index 0000000..21f9db4
+--- /dev/null
++++ b/src/app/ear.h
+@@ -0,0 +1,72 @@
++/* Open-UV5R-Mini: the receiver and its sound, lent to the app of the listening slot (app/slot.h), open or in the background.
++ *
++ * The app says where it wants to listen and gets the sound at 8 kHz in a ring of its own. The system keeps the order: PTT, keys, a
++ * beep, an app that has the receiver, FM RADIO and a digital voice mode go first, and take it back without asking. So an app looks
++ * at state() in each tick: EAR_AWAY gone means its look is over. Nobody keeps it for more than three minutes.
++ * While it is away from a call the squelch counts as open for everyone else (the screen, the timers): only the sound has a gap.
++ *
++ * SYS_Feature(SYS_FEATURE_EAR, 2). Main loop only; every call is refused for an app that hasn't the listening slot. */
++#ifndef APP_EAR_H
++#define APP_EAR_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#define EAR_FEATURE_REV 2u
++
++typedef struct {
++	int16_t          *ring;              /* 8,000 samples a second, (reading - 512) * 16; not in the app's own 256 bytes */
++	uint32_t          len;               /* a power of two */
++	volatile uint32_t w;                 /* samples written since the app cleared it: the newest is ring[(w - 1) % len] */
++	volatile uint32_t gaps;              /* stretches the sampler missed; the rest level is in their place */
++} EarSound_t;
++
++enum {                                   /* how */
++	EAR_PEEK   = 1,                      /* only a glance, 5 ms: stay only where a signal opens the squelch */
++	EAR_CALLS  = 2,                      /* also while a call is heard on the radio's channel */
++	EAR_NARROW = 4,
++};
++enum {                                   /* state() */
++	EAR_AWAY  = 1,                       /* the receiver is where the app sent it */
++	EAR_OPEN  = 2,                       /* the squelch of the radio's own channel is open (not known while away) */
++	EAR_TAP   = 4,                       /* the sound comes in */
++	EAR_LOUD  = 8,                       /* play(): on the speaker */
++	EAR_BEEPS = 16,
++};
++enum { EAR_BUSY = -1, EAR_NOTHING, EAR_THERE };
++
++typedef struct {
++	uint16_t size, rev;
++	/* Go to f (10 Hz) with the speaker off, the sound into s. f 0: stay, and hear what the radio's channel gives through its squelch.
++	 * EAR_THERE; EAR_NOTHING: no signal (EAR_PEEK, or f 0), back already; EAR_BUSY: not now, try again */
++	int      (*look)(uint32_t f, uint8_t how, EarSound_t *s);
++	void     (*back)(void);              /* the receiver back on the radio's channel, the sound input off */
++	bool     (*play)(void);              /* what it looks at on the speaker; the sound still comes in */
++	bool     (*beep)(uint16_t hz, uint16_t ms);   /* the sound input goes off first, and what is heard is muted until play() or back() */
++	uint32_t (*state)(void);
++	uint32_t (*load)(uint32_t key, void *to, uint32_t len);          /* as StorageFeature_t, but in the background too */
++	uint32_t (*save)(uint32_t key, const void *from, uint32_t len);
++	void     (*say)(const char *text, uint16_t color);   /* on the main screen's bottom line for 8 s */
++	const char *(*why)(void);            /* the sound input can't be had: the reason, or 0 */
++	/* revision 2, for any app, such as a home app in the main screen's place: what say() shows there now, 0: nothing. color may be 0 */
++	const char *(*said)(uint16_t *color);
++} EarFeature_t;
++extern const EarFeature_t gEarFeature;
++
++/* ---- the system's side */
++void EAR_Init(void);
++void EAR_Tick(void);
++void EAR_Back(void);                     /* something more important: at once */
++bool EAR_Away(void);
++bool EAR_Key(bool down, bool own);       /* a key: gives the receiver back. true: it only ended what was playing. own: that app is open */
++bool EAR_Wants(void);                    /* an app listens now and then: the receiver stays on, screen or not */
++bool EAR_Held(void);                     /* but had no turn for 8 s */
++void EAR_Gone(void);                     /* that app is gone */
++/* app/app.c */
++enum { APP_EAR_NO, APP_EAR_QUIET, APP_EAR_CALL };
++bool    APP_EarMine(void);               /* the app that runs has the listening slot */
++uint8_t APP_EarMay(void);
++const void *APP_EarApp(void);
++const char *APP_Said(uint16_t *color);
++
++#endif
 diff --git a/src/app/fix.c b/src/app/fix.c
 new file mode 100644
 index 0000000..a668c99
@@ -5983,6 +6688,31 @@ index 932b348..43f5f29 100644
  void        HOME_Set(uint8_t id);         /* 0 or the id of an app that can be one */
  bool        HOME_Asked(uint8_t id);       /* "SET AS HOME?" was answered for it */
  void        HOME_MarkAsked(uint8_t id);
+diff --git a/src/app/io.c b/src/app/io.c
+index 8a6f2f1..8239e3c 100644
+--- a/src/app/io.c
++++ b/src/app/io.c
+@@ -254,6 +254,8 @@ void IO_AnalogStop(void)
+ 		s_flags &= (uint8_t)~F_STREAM;
+ }
+ 
++bool IO_Streaming(void) { return (s_flags & F_STREAM) != 0; }
++
+ bool IO_Conflicting(void)
+ {
+ 	return (s_flags & (F_CLAIM | F_STREAM | F_FAST)) != 0;
+diff --git a/src/app/io.h b/src/app/io.h
+index 2ed803d..8b415a7 100644
+--- a/src/app/io.h
++++ b/src/app/io.h
+@@ -70,6 +70,7 @@ bool IO_AnalogStream(uint8_t pin, uint16_t rate, int16_t *ring, uint32_t n);
+ int16_t IO_AnalogRead(uint8_t pin);
+ void IO_AnalogStop(void);
+ 
++bool IO_Streaming(void);              /* the wire goes into the open app's ring */
+ bool IO_Conflicting(void);            /* the app holds PC6, the wire or the fast clock (app/rf.c refuses then) */
+ 
+ bool PERF_Set(uint8_t level);
 diff --git a/src/app/light.c b/src/app/light.c
 index 278b84f..ea2b6fd 100644
 --- a/src/app/light.c
@@ -6033,6 +6763,65 @@ index d9e727c..0c46a5e 100644
  void LIGHT_Flashlight(bool on);
  void LIGHT_Backlight(bool on);
  void LIGHT_Led(bool red, bool green);
+diff --git a/src/app/monitor.c b/src/app/monitor.c
+index 5fda036..505acee 100644
+--- a/src/app/monitor.c
++++ b/src/app/monitor.c
+@@ -2,6 +2,8 @@
+ #include "app/program.h"
+ #include "app/monitor.h"
+ #include "app/audiolink.h"
++#include "app/apps.h"
++#include "app/tlog.h"
+ #if MON_ENABLE
+ #include "app/version.h"
+ #include "app/updater.h"
+@@ -180,6 +182,18 @@ static char *phex(char *o, uint32_t v, unsigned digits)
+ 	return o;
+ }
+ 
++/* a line with its checksum, " *HHHH", x = 31 x + letter: the cable flips bits, and two flips can hide from a plain XOR */
++static void summed(char *b)
++{
++	unsigned x = 0;
++	char *o = b;
++
++	while (*o)
++		x = x * 31u + (uint8_t)*o++;
++	phex(put(o, " *"), x & 0xFFFFu, 4);
++	MON_Line(b);
++}
++
+ /* "word" == s up to a space or the end */
+ static bool is(const char *s, const char *word)
+ {
+@@ -407,6 +421,26 @@ static bool run(const char *s)
+ 	if (is(s, "open")) {                 /* !open NAME: an installed app, as MENU, APPS would */
+ 		return APP_MonOpen(after(s));
+ 	}
++	if (is(s, "log")) {                  /* !log N (hex): the test log (app/tlog.h), 12 lines from N on, then "@log NEXT NOW" */
++		s = after(s);
++		if (!hex(&s, &n))
++			n = 0;
++		a = gTlogFeature.next();
++		if (n > a || a - n > TLOG_LINES)     /* gone, or from before the radio was restarted */
++			n = a > TLOG_LINES ? a - TLOG_LINES : 0;
++		for (v = n + 12u; n < a && n < v; n++) {
++			const TlogLine_t *l = gTlogFeature.get(n);
++
++			o = phex(put(b, "@l "), n, 6);
++			o = phex(put(o, " "), l->ms, 8);
++			put(put(put(put(o, " "), TLOG_AppName(l->app)), "|"), l->text);
++			summed(b);
++		}
++		o = phex(put(b, "@log "), n, 6);
++		phex(put(o, " "), gAppsUptimeMs, 8);
++		summed(b);
++		return true;
++	}
+ 	if (is(s, "app")) {
+ 		return gMonApp && gMonApp(after(s));   /* no app listening: @err */
+ 	}
 diff --git a/src/app/news.h b/src/app/news.h
 new file mode 100644
 index 0000000..e1165c2
@@ -8575,6 +9364,154 @@ index 0000000..2e9abbf
 +extern const SlotFeature_t gSlotFeature;
 +
 +#endif
+diff --git a/src/app/tlog.c b/src/app/tlog.c
+new file mode 100644
+index 0000000..0c98957
+--- /dev/null
++++ b/src/app/tlog.c
+@@ -0,0 +1,36 @@
++/* Open-UV5R-Mini: the test log. See app/tlog.h. */
++#include "app/tlog.h"
++#include "app/apps.h"
++
++#ifndef TLOG_RAM
++#define TLOG_RAM __attribute__((section(".sparelow")))   /* RAM nothing else has (firmware.ld): not cleared at start-up */
++#endif
++
++static struct {
++	uint32_t   n;
++	TlogLine_t l[TLOG_LINES];
++} s TLOG_RAM;
++
++void TLOG_Init(void) { s.n = 0; }
++
++static void put(const char *text)
++{
++	TlogLine_t *l = &s.l[s.n % TLOG_LINES];
++	unsigned i = 0;
++
++	for (; i < TLOG_TEXT && text[i]; i++)
++		l->text[i] = text[i] >= ' ' && text[i] < 127 ? text[i] : '?';
++	l->text[i] = 0;
++	l->ms = gAppsUptimeMs;
++	l->app = TLOG_Who();
++	s.n++;
++}
++
++static uint32_t next(void) { return s.n; }
++
++static const TlogLine_t *get(uint32_t n)
++{
++	return n < s.n && s.n - n <= TLOG_LINES ? &s.l[n % TLOG_LINES] : 0;
++}
++
++const TlogFeature_t gTlogFeature = { sizeof(TlogFeature_t), TLOG_FEATURE_REV, put, next, get };
+diff --git a/src/app/tlog.h b/src/app/tlog.h
+new file mode 100644
+index 0000000..b61d7a2
+--- /dev/null
++++ b/src/app/tlog.h
+@@ -0,0 +1,32 @@
++/* Open-UV5R-Mini: the test log. What an app heard and decided, a line at a time, for its own screen and for the PC
++ * ("!log N" on the cable, tools/testlog.py). In RAM: the last TLOG_LINES lines since power-on.
++ * SYS_Feature(SYS_FEATURE_TLOG, 1). Main loop only. */
++#ifndef APP_TLOG_H
++#define APP_TLOG_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#define TLOG_FEATURE_REV 1u
++#define TLOG_LINES 48u
++#define TLOG_TEXT  56u
++
++typedef struct {
++	uint32_t ms;                         /* gAppsUptimeMs */
++	uint8_t  app;                        /* its number, 0: the system */
++	char     text[TLOG_TEXT + 1u];       /* a word that says what it is, then the rest: "PAGE 853.2 960.0 NEW" */
++} TlogLine_t;
++
++typedef struct {
++	uint16_t size, rev;
++	void     (*put)(const char *text);
++	uint32_t (*next)(void);              /* the number the next line gets */
++	const TlogLine_t *(*get)(uint32_t n);   /* line n, 0: not there any more, or not yet */
++} TlogFeature_t;
++extern const TlogFeature_t gTlogFeature;
++
++void TLOG_Init(void);
++const char *TLOG_AppName(uint8_t id);    /* app/app.c */
++uint8_t TLOG_Who(void);                  /* app/app.c: the app that runs, 0 the system */
++
++#endif
+diff --git a/src/app/updater.c b/src/app/updater.c
+index 80d6196..d154f9b 100644
+--- a/src/app/updater.c
++++ b/src/app/updater.c
+@@ -1137,6 +1137,24 @@ static bool erasing(void)
+ 	return true;
+ }
+ 
++/* The bar of what has arrived: 125 pixels from x 2, the first n in the colors of a thermal camera from purple to near white, which
++ * belong to the place, so more of them come to light as it goes on. */
++static void bar(unsigned n)
++{
++	static const uint8_t at[] = { 0, 20, 41, 68, 95, 124 };
++	static const uint8_t rgb[][3] = { { 85, 28, 155 }, { 170, 34, 140 }, { 226, 58, 62 }, { 250, 130, 15 }, { 255, 205, 40 }, { 255, 255, 215 } };
++
++	for (unsigned x = 0, i = 0; x < 125u; x++) {
++		uint8_t c[3];
++
++		while (x > at[i + 1u])
++			i++;
++		for (unsigned k = 0; k < 3u; k++)
++			c[k] = (uint8_t)((rgb[i][k] * (at[i + 1u] - x) + rgb[i + 1u][k] * (x - at[i])) / (unsigned)(at[i + 1u] - at[i]));
++		ST7735S_FillRect((uint8_t)(2u + x), 66, 1, 6, x < n ? RGB565(c[0], c[1], c[2]) : COLOR_FAINT);
++	}
++}
++
+ static void draw(bool full)
+ {
+ 	char b[24], *o;
+@@ -1155,8 +1173,7 @@ static void draw(bool full)
+ 			*o++ = '%';
+ 			*o = 0;
+ 			UI_PrintPadded(b, 2, 52, COLOR_TEXT, COLOR_BG, 6);
+-			ST7735S_FillRect(2, 66, (uint8_t)(pc * 124u / 100u + 1u), 6, COLOR_ACCENT);
+-			ST7735S_FillRect((uint8_t)(3u + pc * 124u / 100u), 66, (uint8_t)(125u - pc * 124u / 100u), 6, COLOR_FAINT);
++			bar(pc * 124u / 100u + 1u);
+ 		}
+ 		if (s_reason && !s_kind)
+ 			UI_PrintPadded(s_reason, 2, 80, COLOR_WARN, COLOR_BG, 21);
+diff --git a/src/app/version.c b/src/app/version.c
+index 116cca3..c170250 100644
+--- a/src/app/version.c
++++ b/src/app/version.c
+@@ -20,6 +20,11 @@ const char *VERSION_Build(void) { return FW_BUILD; }
+ #endif
+ const char *VERSION_Show(void) { return FW_SHOW; }
+ 
++#ifndef FW_FORK
++#define FW_FORK ""
++#endif
++const char *VERSION_Fork(void) { return FW_FORK; }
++
+ /* The app area's directory is mapped at MAP_XIP. Its app.bin entry retains the stock length after an update. */
+ #define APP_LEN_ENTRY (*(const volatile uint32_t *)(MAP_XIP + 0x28u))
+ #define APP_LEN_NRFB_V005 0x77D4Cu
+diff --git a/src/app/version.h b/src/app/version.h
+index 47ca73b..0bca48d 100644
+--- a/src/app/version.h
++++ b/src/app/version.h
+@@ -13,6 +13,8 @@
+ const char *VERSION_Build(void);
+ const char *VERSION_Show(void);        /* the tag's number, or the commit: what the screens show */
+ 
++const char *VERSION_Fork(void);        /* "SWITCHBOARD 18", "" for a build without such a name */
++
+ const char *VERSION_Radio(void);       /* stock base shown in ABOUT */
+ 
+ #endif
 diff --git a/src/bt/bt.h b/src/bt/bt.h
 index e249de5..5afbe2f 100644
 --- a/src/bt/bt.h
@@ -8613,6 +9550,99 @@ index f017473..0eecfec 100644
  	if (SPI1_Ok())
  		SPI1_Send(p, n);
  	if (!SPI1_Ok()) {                    /* never had it, or it just timed out */
+diff --git a/src/driver/wire.c b/src/driver/wire.c
+index 6cf9f23..a64fa7c 100644
+--- a/src/driver/wire.c
++++ b/src/driver/wire.c
+@@ -5,6 +5,7 @@
+ #include "driver/irq.h"
+ #include "driver/system.h"
+ #include "app/rxinput.h"
++#include "module/map.h"
+ #if APP_FM_ENABLE
+ #include "platform/jl_sdk/fmrx.h"
+ #endif
+@@ -36,7 +37,7 @@ static volatile uint32_t s_t1_con, s_t1_cnt, s_t1_prd, s_adc_con, s_adc_res;
+ 
+ static volatile WireTap_t s_tap;
+ uint8_t gRxAudio, gWireFound;
+-static bool s_internal;
++static bool s_internal, s_raw;
+ static int32_t s_rest, s_x1, s_y;        /* bass() */
+ void (*volatile gWireAfter)(void);
+ static volatile bool      s_paused;
+@@ -72,7 +73,7 @@ static void put(int16_t v)
+ 	WireTap_t t = s_tap;
+ 
+ 	s_last = v;
+-	s_blk[s_n++] = s_internal ? bass(v) : v;
++	s_blk[s_n++] = s_internal && !s_raw ? bass(v) : v;
+ 	s_count++;
+ 	if (s_n == WIRE_BLOCK) {
+ 		s_n = 0;
+@@ -135,12 +136,12 @@ static bool chosen_internal(void)
+ }
+ #endif
+ 
+-static bool start(WireTap_t tap, bool selectable)
++static bool start(WireTap_t tap, bool selectable, bool raw)
+ {
+ 	if (s_tap || !tap)
+ 		return false;
+ #if APP_FM_ENABLE
+-	if (selectable && chosen_internal()) {
++	if (raw || (selectable && chosen_internal())) {
+ 		if (!FMRX_RxTap(true))
+ 			return false;
+ 		s_internal = true;
+@@ -148,6 +149,7 @@ static bool start(WireTap_t tap, bool selectable)
+ #else
+ 	(void)selectable;
+ #endif
++	s_raw = raw;
+ 	s_n = 0;
+ 	s_count = s_filled = 0;
+ 	s_last = 0;
+@@ -174,8 +176,9 @@ void WIRE_Irq(void)
+ 	IRQ_GlobalOn();
+ }
+ 
+-bool WIRE_Start(WireTap_t tap) { return start(tap, false); }
+-bool WIRE_StartRx(WireTap_t tap) { return start(tap, true); }
++bool WIRE_Start(WireTap_t tap) { return start(tap, false, false); }
++bool WIRE_StartRx(WireTap_t tap) { return start(tap, true, false); }
++bool WIRE_StartIn(WireTap_t tap) { return start(tap, false, true); }
+ 
+ static bool internal(void)
+ {
+@@ -214,6 +217,7 @@ void WIRE_Stop(void)
+ }
+ 
+ bool WIRE_On(void) { return s_tap != 0; }
++bool WIRE_OnApp(void) { return (uintptr_t)s_tap >= MAP_MODULES && (uintptr_t)s_tap < MAP_END; }
+ bool WIRE_OnInternal(void) { return s_tap && s_internal; }
+ uint32_t WIRE_Count(void) { return s_count; }
+ uint32_t WIRE_Filled(void) { return s_filled; }
+diff --git a/src/driver/wire.h b/src/driver/wire.h
+index 942090d..14d9288 100644
+--- a/src/driver/wire.h
++++ b/src/driver/wire.h
+@@ -27,6 +27,7 @@ extern uint8_t gRxAudio;
+ enum { WIRE_NOT_LOOKED, WIRE_THERE, WIRE_NONE };
+ extern uint8_t gWireFound;
+ bool     WIRE_StartRx(WireTap_t tap);
++bool     WIRE_StartIn(WireTap_t tap);    /* the internal input, whatever is chosen, and as it is: no bass put back */
+ bool     WIRE_OnInternal(void);          /* the sampler runs on the internal input */
+ #define RX_AUDIO_FEATURE_REV 2u
+ /* Start once, then use WIRE_Count, WIRE_Filled and WIRE_Stop as usual.
+@@ -44,6 +45,7 @@ bool     WIRE_Start(WireTap_t tap);      /* false: it already runs for another *
+ void     WIRE_Stop(void);
+ void     WIRE_Irq(void);                 /* its interrupt on again, if it runs: the DAC opening or closing puts every interrupt off (fmrx.c) */
+ bool     WIRE_On(void);
++bool     WIRE_OnApp(void);               /* for an app's own code, not the system's */
+ uint32_t WIRE_Count(void);               /* samples since WIRE_Start (missed ones counted, filled in) */
+ uint32_t WIRE_Filled(void);              /* of those, the ones filled in: for ADC_Sum, or the interrupt came late */
+ extern void (*volatile gWireAfter)(void);   /* the system's: called in the interrupt after each block (the DAC's feed, fmrx.c) */
 diff --git a/src/firmware.ld b/src/firmware.ld
 index e262801..376ee9d 100644
 --- a/src/firmware.ld
@@ -8685,10 +9715,10 @@ index e1ad880..f5e3d71 100644
  #define TR_SET_AS_HOME "SET AS HOME?" /* max 21 */
  #endif
 diff --git a/src/module/feature.c b/src/module/feature.c
-index 0f6c02c..580e1f2 100644
+index 0f6c02c..6dce6b7 100644
 --- a/src/module/feature.c
 +++ b/src/module/feature.c
-@@ -5,6 +5,11 @@
+@@ -5,6 +5,13 @@
  #include "app/input.h"
  #endif
  #include "app/appdata.h"
@@ -8696,11 +9726,13 @@ index 0f6c02c..580e1f2 100644
 +#include "app/post.h"
 +#include "app/slot.h"
 +#include "app/fix.h"
++#include "app/ear.h"
 +#include "app/places.h"
++#include "app/tlog.h"
  #include "app/io.h"
  #include "app/launch.h"
  #include "app/light.h"
-@@ -162,6 +167,14 @@ static const ThemeFeature_t THEME_FEATURE = {
+@@ -162,6 +169,14 @@ static const ThemeFeature_t THEME_FEATURE = {
  	.sysfont_set = THEME_SysFontSet,
  };
  
@@ -8715,12 +9747,14 @@ index 0f6c02c..580e1f2 100644
  static const struct {
  	uint16_t    id;
  	const void *table;
-@@ -179,6 +192,11 @@ static const struct {
+@@ -179,6 +194,13 @@ static const struct {
  	{ SYS_FEATURE_MEMORY, &MEMORY_FEATURE },
  	{ SYS_FEATURE_ZONE, &ZONE_FEATURE },
  	{ SYS_FEATURE_THEME, &THEME_FEATURE },
 +	{ SYS_FEATURE_FIX, &FIX_FEATURE },
 +	{ SYS_FEATURE_PLACES, &gPlacesFeature },
++	{ SYS_FEATURE_EAR, &gEarFeature },
++	{ SYS_FEATURE_TLOG, &gTlogFeature },
 +	{ SYS_FEATURE_NEWS, &gNewsFeature },
 +	{ SYS_FEATURE_POST, &gPostFeature },
 +	{ SYS_FEATURE_SLOT, &gSlotFeature },
@@ -8728,10 +9762,10 @@ index 0f6c02c..580e1f2 100644
  #if MON_ENABLE
  	{ SYS_FEATURE_MENU, &MENU_FEATURE },
 diff --git a/src/module/feature.h b/src/module/feature.h
-index e3b58eb..126c1bb 100644
+index e3b58eb..8e5755e 100644
 --- a/src/module/feature.h
 +++ b/src/module/feature.h
-@@ -29,6 +29,11 @@
+@@ -29,6 +29,13 @@
  #define SYS_FEATURE_ZONE 10u          /* app/zone.h: ZoneFeature_t, revision ZONE_FEATURE_REV */
  #define SYS_FEATURE_THEME 11u         /* ui/theme.h: ThemeFeature_t, revision THEME_FEATURE_REV */
  #define SYS_FEATURE_MENU 12u         /* app/menu.h: MenuFeature_t, revision MENU_FEATURE_REV */
@@ -8739,6 +9773,8 @@ index e3b58eb..126c1bb 100644
 +#define SYS_FEATURE_NEWS 54552u       /* app/news.h: NewsFeature_t, revision NEWS_FEATURE_REV */
 +#define SYS_FEATURE_SLOT 54555u       /* app/slot.h: SlotFeature_t, revision SLOT_FEATURE_REV */
 +#define SYS_FEATURE_PLACES 54556u     /* app/places.h: PlacesFeature_t, revision PLACES_FEATURE_REV */
++#define SYS_FEATURE_EAR 54557u        /* app/ear.h: EarFeature_t, revision EAR_FEATURE_REV */
++#define SYS_FEATURE_TLOG 54558u       /* app/tlog.h: TlogFeature_t, revision TLOG_FEATURE_REV */
 +#define SYS_FEATURE_FIX 54554u        /* app/fix.h: FixFeature_t, revision FIX_FEATURE_REV */
  #define SYS_FEATURE_RX_AUDIO 54553u   /* driver/wire.h: RxAudioFeature_t, revision RX_AUDIO_FEATURE_REV */
  
@@ -9014,7 +10050,7 @@ index 50d2525..a5e77d9 100644
  #endif
  
 diff --git a/src/platform/jl_sdk/fmrx.c b/src/platform/jl_sdk/fmrx.c
-index 81ca6fd..5acdf39 100644
+index 81ca6fd..c092218 100644
 --- a/src/platform/jl_sdk/fmrx.c
 +++ b/src/platform/jl_sdk/fmrx.c
 @@ -4,6 +4,7 @@
@@ -9144,7 +10180,27 @@ index 81ca6fd..5acdf39 100644
  	beep_fill();
  	WIRE_Irq();
  	if (s_fast & FAST_WIRE)              /* closed and opened again while an app decodes */
-@@ -1444,11 +1496,27 @@ static bool beep_start(uint16_t hz, uint16_t hz2, uint16_t ms)
+@@ -1368,6 +1420,19 @@ static bool decoder_start(WireTap_t tap, bool selectable)
+ bool APP_WireStart(WireTap_t tap)   { return decoder_start(tap, false); }
+ bool APP_WireStartRx(WireTap_t tap) { return decoder_start(tap, true); }
+ 
++/* app/ear.c: the internal input beside the speaker, which goes on playing. Opening the DAC under Bluetooth can restart the radio */
++bool APP_WireStartIn(WireTap_t tap)
++{
++	if (WIRE_On() || (!s_open && bt_on()) || !FMRX_BeepPrepare())
++		return false;
++	s_fast |= FAST_WIRE;
++	FMRX_ClockFast();
++	if (WIRE_StartIn(tap))
++		return true;
++	APP_WireStop();
++	return false;
++}
++
+ void APP_WireStop(void)
+ {
+ 	gRadioNoSpeaker = false;
+@@ -1444,11 +1509,27 @@ static bool beep_start(uint16_t hz, uint16_t hz2, uint16_t ms)
  		return false;                    /* the FM radio has the DAC */
  	if (!FMRX_BeepPrepare())
  		return false;
@@ -9173,7 +10229,7 @@ index 81ca6fd..5acdf39 100644
  	IO_Amp(AUDIO_BEEP, true);
  	beep_fill();
  	return true;
-@@ -1456,6 +1524,13 @@ static bool beep_start(uint16_t hz, uint16_t hz2, uint16_t ms)
+@@ -1456,6 +1537,13 @@ static bool beep_start(uint16_t hz, uint16_t hz2, uint16_t ms)
  
  bool FMRX_Beep(uint16_t hz, uint16_t ms) { return beep_start(hz, 0, ms); }
  
@@ -9187,7 +10243,7 @@ index 81ca6fd..5acdf39 100644
  /* A tone sent while transmitting, heard locally: one or two pitches (both 0: silence with the amp kept on, between
   * the codes of a PTT-ID). ms 0 ends it softly: the amp stays on while the DAC's ring plays out, so no click. */
  bool FMRX_Tone2(uint16_t hz1, uint16_t hz2, uint16_t ms)
-@@ -1472,6 +1547,14 @@ bool FMRX_Tone2(uint16_t hz1, uint16_t hz2, uint16_t ms)
+@@ -1472,6 +1560,14 @@ bool FMRX_Tone2(uint16_t hz1, uint16_t hz2, uint16_t ms)
  
  FmSource_t volatile gFmSource __attribute__((section(".ram2.pcm")));   /* an app's sound (FMRX_Source) */
  
@@ -9202,7 +10258,7 @@ index 81ca6fd..5acdf39 100644
  void FMRX_BeepTick(uint16_t dt_ms)
  {
  	if (!s_beep || !s_open)
-@@ -1480,7 +1563,9 @@ void FMRX_BeepTick(uint16_t dt_ms)
+@@ -1480,7 +1576,9 @@ void FMRX_BeepTick(uint16_t dt_ms)
  		FMRX_PcmPump();
  	else
  		beep_fill();
@@ -9214,10 +10270,18 @@ index 81ca6fd..5acdf39 100644
  		if (!s_bms)
  			IO_Amp(AUDIO_BEEP, false);
 diff --git a/src/platform/jl_sdk/fmrx.h b/src/platform/jl_sdk/fmrx.h
-index 1c48a6d..a11206a 100644
+index 1c48a6d..3f7ff58 100644
 --- a/src/platform/jl_sdk/fmrx.h
 +++ b/src/platform/jl_sdk/fmrx.h
-@@ -116,7 +116,10 @@ bool     FMRX_BeepPrepare(void);
+@@ -106,6 +106,7 @@ void     FMRX_ClockBack(void);
+ /* the receive wire for an app (driver/wire.h), with the fast clock while it runs */
+ bool     APP_WireStart(WireTap_t tap);
+ bool     APP_WireStartRx(WireTap_t tap);
++bool     APP_WireStartIn(WireTap_t tap);
+ void     APP_WireStop(void);
+ bool     FMRX_Open(uint32_t khz, uint32_t mode);   /* FMRX_DAC | FMRX_RX for the radio */
+ void     FMRX_ToneFill(void);    /* DAC only: keep a 1 kHz test tone in the DAC buffer (call every tick) */
+@@ -116,7 +117,10 @@ bool     FMRX_BeepPrepare(void);
  void     FMRX_BeepOff(void);
  bool     FMRX_Beep(uint16_t hz, uint16_t ms);
  bool     FMRX_Tone2(uint16_t hz1, uint16_t hz2, uint16_t ms);   /* a sent tone heard locally; ms 0 = off */
@@ -9983,7 +11047,7 @@ index 0000000..b2591f1
 +	s_lv.gain = (uint8_t)(s_lv.gain + (g < s_lv.gain ? -1 : 1));
 +}
 diff --git a/src/radio/radio.c b/src/radio/radio.c
-index f7241d9..75f2fdf 100644
+index f7241d9..107e7b9 100644
 --- a/src/radio/radio.c
 +++ b/src/radio/radio.c
 @@ -68,6 +68,24 @@ static uint8_t  s_gone;                       /* 10 ms steps it has looked gone
@@ -10011,7 +11075,15 @@ index f7241d9..75f2fdf 100644
  /* ------------------------------------------------------------------------------------------- bands
   * The stock app sorts a frequency into five bands (sub_01E3F682 / sub_01E3F6AA) and switches the front end by band
   * (sub_01E41382): below 300 MHz PC7 high and BK4819 GPIO5 off, 300 MHz and up PC7 low and GPIO5 on; transmit
-@@ -174,13 +192,68 @@ static void rx_squelch_reset(void)
+@@ -161,6 +179,7 @@ static void beep_end(void);
+ static void roger_tick(void);
+ static bool     s_probe;       /* the spectrum has the receiver (RADIO_ProbeBegin) */
+ static bool     s_off;         /* safe mode (RADIO_Off) */
++static uint8_t  s_lent;        /* RADIO_Lend: taken from a call, which counts as going on; and as long after it */
+ 
+ static void rx_squelch_reset(void)
+ {
+@@ -174,13 +193,68 @@ static void rx_squelch_reset(void)
  
  bool gRadioNoSpeaker;
  
@@ -10080,7 +11152,7 @@ index f7241d9..75f2fdf 100644
  	IO_Amp(AUDIO_RX, open && !gRadioNoSpeaker);
  	IO_LedRx(open);
  }
-@@ -209,6 +282,8 @@ static uint8_t demod_of(void)
+@@ -209,6 +283,8 @@ static uint8_t demod_of(void)
  	return s_overlay || gVfo.mod == MOD_USB ? D_USB : !RADIO_IsAm() ? D_FM : gRadioAmFix ? D_FIX : D_AM;
  }
  
@@ -10089,7 +11161,7 @@ index f7241d9..75f2fdf 100644
  static void demod(uint8_t m)
  {
  	static uint16_t r3d;
-@@ -266,6 +341,19 @@ static uint32_t rx_freq(void)
+@@ -266,6 +342,19 @@ static uint32_t rx_freq(void)
  	return FREQ_OK(above) ? above : gVfo.freq - RADIO_OVERLAY_OFFSET;
  }
  
@@ -10109,7 +11181,7 @@ index f7241d9..75f2fdf 100644
  void RADIO_Apply(void)
  {
  	if (gVfo.freq < FREQ_MIN)
-@@ -292,13 +380,17 @@ void RADIO_Apply(void)
+@@ -292,13 +381,17 @@ void RADIO_Apply(void)
  	if (s_demod == D_USB)
  		BK4819_WriteRegister(0x43, 0x3658);   /* 3 kHz, 6.25 kHz mode, audio to 2.5 kHz */
  	BK4819_SetVolume(gVfo.volume);
@@ -10128,7 +11200,7 @@ index f7241d9..75f2fdf 100644
  	s_state = RADIO_RX;
  	audio(gVfo.squelch == 0 || s_monitor);
  	if (gVfo.squelch == 0 || s_monitor)
-@@ -435,7 +527,7 @@ uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t settle_us)
+@@ -435,7 +528,7 @@ uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t settle_us)
  		s_probe_band = b;
  	}
  	BK4819_SetFrequency(f);
@@ -10137,7 +11209,7 @@ index f7241d9..75f2fdf 100644
  	s_rx_asleep = false;
  	SYSTEM_WaitUs(settle_us);            /* real time: the loop delay ran 4x short at 160 MHz (no signal, 2026-12) */
  	for (unsigned guard = 50; guard && (BK4819_ReadRegister(0x63) & 0xFFu) >= 200u; guard--)
-@@ -470,7 +562,7 @@ void RADIO_ProbeListen(uint32_t f)
+@@ -470,7 +563,7 @@ void RADIO_ProbeListen(uint32_t f)
  	BK4819_SetFilterBandwidth(am);
  	BK4819_SetVolume(gVfo.volume);
  	BK4819_CssOff();
@@ -10146,15 +11218,47 @@ index f7241d9..75f2fdf 100644
  	s_rx_asleep = false;
  	s_listen = true;
  	BK4819_SetAF(am ? BK4819_AF_AM : BK4819_AF_FM);
-@@ -698,6 +790,7 @@ void RADIO_ProbeEnd(void)
+@@ -501,6 +594,29 @@ static void sq_levels(uint8_t *o, uint8_t *c)
+ /* CW as the receiver hears it (radio/morse.h), every tick: tone = the BK4819's audio level (REG_64) over level;
+  * otherwise the carrier: the RSSI at the squelch's open level turns it on, under its close level off. False while
+  * transmitting, probing, parked or asleep. *raw: the value compared (for the MORSE app's meter). */
++/* RADIO_ProbeBegin for an app in the background (app/ear.h): a call that is heard goes on for the rest of the system */
++#define LENT_TICKS 50u                   /* back: 0.5 s for the squelch to open again, tone and all */
++void RADIO_Lend(void)
++{
++	s_lent = RADIO_State() == RADIO_RX_OPEN ? LENT_TICKS : 0u;
++	RADIO_ProbeBegin();
++}
++
++/* a signal on f that opens the squelch? (RADIO_ProbePeek there) */
++bool RADIO_PeekAt(uint32_t f, bool narrow)
++{
++	Vfo_t keep = gVfo;
++	bool hit;
++
++	gVfo.freq = f;
++	gVfo.narrow = narrow;
++	gVfo.mod = MOD_FM;
++	gVfo.squelch = gVfo.squelch ? gVfo.squelch : 1u;
++	hit = RADIO_ProbePeek();
++	gVfo = keep;
++	return hit;
++}
++
+ static uint16_t s_floor;                 /* the level with no signal, 8ths of an RSSI unit; 0 = not known */
+ 
+ /* every 10 ms with the receiver on */
+@@ -697,7 +813,9 @@ void RADIO_ProbeEnd(void)
+ 
  void RADIO_Init(void)
  {
++	s_lent = 0;
  	s_overlay = s_overlay_monitor = false;
 +	s_nsq = (NoiseSq_t){0};
  	s_cw_tx = (CwTx_t){0};          /* .ram2 is not cleared: a stale CW session would hold RADIO_Apply off */
  	gVfo.freq = 14552000u;     /* 145.520 MHz */
  	gVfo.step = 4;             /* 12.5 kHz */
-@@ -782,16 +875,17 @@ static void beep_end(void)
+@@ -782,16 +900,17 @@ static void beep_end(void)
  #define TAIL_NOISE_STEP 10u              /* over what has been heard: a weak station is noisy all the time */
  #define TAIL_LOSS_TICKS 10u
  #define TAIL_WEAKER_TICKS 60u
@@ -10175,7 +11279,7 @@ index f7241d9..75f2fdf 100644
  	drop = faded && s_rssi < o;
  	if (sq) {                            /* the chip says a signal is there: a dip is not the station gone */
  		if (!s_cut && !noisy)            /* held while cut: the level a station has to come back to */
-@@ -817,6 +911,262 @@ static void tail_cut(bool sq)
+@@ -817,12 +936,270 @@ static void tail_cut(bool sq)
  	}
  }
  
@@ -10438,7 +11542,15 @@ index f7241d9..75f2fdf 100644
  void RADIO_Tick(void)
  {
  	bool sq;
-@@ -842,7 +1192,9 @@ void RADIO_Tick(void)
+ 
+ 	if (s_state == RADIO_TX)
+ 		roger_tick();
++	if (s_lent && !s_probe && (s_state != RADIO_RX || !--s_lent))
++		s_lent = 0;
+ 	if (s_mute_ms && (s_mute_ms = s_mute_ms > 10u ? (uint16_t)(s_mute_ms - 10u) : 0) == 0 && s_state == RADIO_RX_OPEN)
+ 		audio(true);
+ 	if (s_beep_ms) {
+@@ -842,7 +1219,9 @@ void RADIO_Tick(void)
  	if (s_demod == D_FIX)
  		am_fix();
  	sq = BK4819_SquelchOpen();
@@ -10449,7 +11561,7 @@ index f7241d9..75f2fdf 100644
  	if (gVfo.squelch == 0 || s_monitor) {
  		if (s_state != RADIO_RX_OPEN) {
  			s_state = RADIO_RX_OPEN;
-@@ -865,12 +1217,14 @@ void RADIO_Tick(void)
+@@ -865,12 +1244,14 @@ void RADIO_Tick(void)
  		}
  	}
  	if (s_state == RADIO_RX) {
@@ -10465,7 +11577,7 @@ index f7241d9..75f2fdf 100644
  			s_sig_avg = (uint16_t)(s_rssi * 8u);
  			s_noise_avg = BK4819_GetNoise();
  			s_noisy = 0;
-@@ -878,9 +1232,15 @@ void RADIO_Tick(void)
+@@ -878,9 +1259,15 @@ void RADIO_Tick(void)
  				audio(true);
  		}
  	} else {
@@ -10483,7 +11595,17 @@ index f7241d9..75f2fdf 100644
  			s_state = RADIO_RX;
  			s_open_count = 0;
  			s_cut = false;
-@@ -974,8 +1334,7 @@ bool RADIO_StartTx(void)
+@@ -890,7 +1277,8 @@ void RADIO_Tick(void)
+ 	}
+ }
+ 
+-RadioState_t RADIO_State(void) { return s_state; }
++bool RADIO_Lent(void) { return s_lent && s_state == RADIO_RX; }
++RadioState_t RADIO_State(void) { return s_lent && s_state == RADIO_RX ? RADIO_RX_OPEN : s_state; }
+ 
+ /* A DTMF character heard on receive, or 0 (only while the squelch is open, so noise can't make codes). */
+ char RADIO_DtmfPoll(void)
+@@ -974,8 +1362,7 @@ bool RADIO_StartTx(void)
  {
  	if (s_state == RADIO_TX || s_cw_tx.active || !RADIO_TxAllowed())
  		return false;
@@ -10493,7 +11615,7 @@ index f7241d9..75f2fdf 100644
  	audio(false);
  	demod(D_FM);
  	BK4819_DtmfRxOff();
-@@ -1563,8 +1922,11 @@ void RADIO_BeepCancel(void)
+@@ -1563,8 +1950,11 @@ void RADIO_BeepCancel(void)
  		beep_end();                    /* the BK4819 path: tone off, receive and its audio back */
  }
  
@@ -10505,7 +11627,7 @@ index f7241d9..75f2fdf 100644
  	if (s_cw_tx.active && s_state == RADIO_TX) {
  		/* The CW sidetone plays while the transmitter is prepared for a mark, and during the mark: the MCU's DAC
  		 * only. The BK4819's tone generator runs on its transmit audio path, so without the hook there is no local
-@@ -1581,6 +1943,10 @@ void RADIO_Beep(uint16_t hz, uint16_t ms)
+@@ -1581,6 +1971,10 @@ void RADIO_Beep(uint16_t hz, uint16_t ms)
  		return;                          /* the MCU's DAC played it (app.c): the BK4819 untouched */
  	if (s_probe || s_parked)
  		return;
@@ -10517,7 +11639,7 @@ index f7241d9..75f2fdf 100644
  	BK4819_Beep(hz);
  	s_beep_ms = ms;
 diff --git a/src/radio/radio.h b/src/radio/radio.h
-index 3fe96ba..40685fc 100644
+index 3fe96ba..bf196be 100644
 --- a/src/radio/radio.h
 +++ b/src/radio/radio.h
 @@ -64,6 +64,11 @@ uint16_t     RADIO_Rssi(void);             /* last raw RSSI (dBm = raw / 2 - 160
@@ -10540,6 +11662,16 @@ index 3fe96ba..40685fc 100644
  void         RADIO_BeepCancel(void);     /* the sidetone off now (the countdown, the beep amp) */
  /* When set and it returns true, it played the beep (the MCU's DAC, app.c); otherwise the BK4819's tone generator on
   * its transmit audio path does, which can put a blip on the air (Sean, 2026-11-27). */
+@@ -108,6 +114,9 @@ extern bool  gRadioNoSpeaker;               /* a decoder has the internal input
+ void         RADIO_ProbeBegin(void);
+ uint16_t     RADIO_ProbeRssi(uint32_t freq, uint16_t settle_us);
+ void         RADIO_ProbeEnd(void);
++void     RADIO_Lend(void);              /* RADIO_ProbeBegin, but a call that is heard goes on for everyone else (app/ear.h) */
++bool     RADIO_Lent(void);              /* the call is only taken to go on: it isn't heard now */
++bool     RADIO_PeekAt(uint32_t f, bool narrow);   /* RADIO_ProbePeek there */
+ /* While an app probes: a short look at gVfo (tuned there, read, tuned back where the app was, listening again if it
+  * was), true if its signal is above the squelch's open level. For the receive priority (app.c). */
+ bool         RADIO_ProbePeek(void);
 diff --git a/src/ui/bgicons.c b/src/ui/bgicons.c
 new file mode 100644
 index 0000000..6e31099
@@ -10880,6 +12012,201 @@ index 0abaaf9..6519456 100644
 +- [ ] WX WATCH, *: ADD NEARBY lists the counties around the node's position, the own one first
 +- [ ] a county chosen there is still chosen after the power switch, and in SAME DECODER
 +- [ ] the lists scroll without a noticeable wait, the marine zones too
+diff --git a/tests/battery_full_host.c b/tests/battery_full_host.c
+index 1ca654f..d49ac70 100644
+--- a/tests/battery_full_host.c
++++ b/tests/battery_full_host.c
+@@ -64,58 +64,58 @@ static void fresh(void)
+ 	gAppsFlashOk = true;
+ 	memset(flash, 0xFF, sizeof flash);
+ 	assert(BATTERY_SetFull(0));
+-	feed(177, 10, 1); /* establish the steady load */
++	feed(191, 10, 1); /* establish the steady load */
+ }
+ 
+ int main(void)
+ {
+ 	fresh();
+-	assert(BATTERY_Full() == 177);
+-	assert(!BATTERY_SetFull(176) && !BATTERY_SetFull(203));
+-	feed(190, 60, 1);
+-	assert(BATTERY_Full() == 177); /* 60 samples span only 59 seconds */
+-	feed(190, 1, 1);
+-	assert(BATTERY_Full() == 190);
+-	feed(177, 1000, 1);
+-	assert(BATTERY_Full() == 190); /* never lowers the learned value */
++	assert(BATTERY_Full() == 191);
++	assert(!BATTERY_SetFull(190) && !BATTERY_SetFull(203));
++	feed(196, 60, 1);
++	assert(BATTERY_Full() == 191); /* 60 samples span only 59 seconds */
++	feed(196, 1, 1);
++	assert(BATTERY_Full() == 196);
++	feed(191, 1000, 1);
++	assert(BATTERY_Full() == 196); /* never lowers the learned value */
+ 
+ 	fresh();
+-	feed(190, 60, 1);
++	feed(196, 60, 1);
+ 	feed(202, 1, 1);
+-	assert(BATTERY_Full() == 190); /* the last sample is not the new reference */
++	assert(BATTERY_Full() == 196); /* the last sample is not the new reference */
+ 	fresh();
+ 	feed(202, 1, 1);
+-	feed(190, 60, 1);
+-	assert(BATTERY_Full() == 190); /* nor is a spike at the start */
++	feed(196, 60, 1);
++	assert(BATTERY_Full() == 196); /* nor is a spike at the start */
+ 	fresh();
+-	feed(190, 30, 1);
+-	feed(185, 31, 1);
+-	assert(BATTERY_Full() == 185); /* minimum over the whole window */
++	feed(196, 30, 1);
++	feed(193, 31, 1);
++	assert(BATTERY_Full() == 193); /* minimum over the whole window */
+ 
+ 	for (unsigned interruption = 0; interruption < 7; interruption++) {
+ 		fresh();
+-		feed(190, 60, 1);
++		feed(196, 60, 1);
+ 		switch (interruption) {
+-		case 0: feed(177, 1, 1); break;
++		case 0: feed(191, 1, 1); break;
+ 		case 1: BATTERY_Watch(0xFFFFFFFFu, 1); break;
+ 		case 2: feed(203, 1, 1); break;
+-		case 3: feed(190, 1, 0); break;
+-		case 4: feed(190, 1, 2); break;
++		case 3: feed(196, 1, 0); break;
++		case 4: feed(196, 1, 2); break;
+ 		case 5: BATTERY_Slept(); break;
+-		case 6: BATTERY_Sagged(); feed(190, 298, 1); break;
++		case 6: BATTERY_Sagged(); feed(196, 298, 1); break;
+ 		}
+-		feed(190, 60, 1);
+-		assert(BATTERY_Full() == 177);
+-		feed(190, 5, 1);
+-		assert(BATTERY_Full() == 190);
++		feed(196, 60, 1);
++		assert(BATTERY_Full() == 191);
++		feed(196, 5, 1);
++		assert(BATTERY_Full() == 196);
+ 	}
+ 
+ 	fresh();
+ 	for (unsigned i = 0; i < 1000; i++) {
+-		feed(190, 30, 1);
+-		feed(177, 1, 1);
++		feed(196, 30, 1);
++		feed(191, 1, 1);
+ 	}
+-	assert(BATTERY_Full() == 177 && !writes); /* interrupted windows never add up */
++	assert(BATTERY_Full() == 191 && !writes); /* interrupted windows never add up */
+ 	fresh();
+ 	feed(202, 61, 1);
+ 	feed(203, 1000, 1);
+@@ -125,10 +125,10 @@ int main(void)
+ 	fresh();
+ 	plugged = true;
+ 	feed(200, 1000, 1);
+-	assert(BATTERY_Full() == 177 && !writes);
++	assert(BATTERY_Full() == 191 && !writes);
+ 	plugged = false;
+-	feed(190, 61, 1);
+-	assert(BATTERY_Full() == 190);
++	feed(196, 61, 1);
++	assert(BATTERY_Full() == 196);
+ 
+ 	/* Switched on with the charger in: nothing is known about it yet, so nothing is learned before the three minute
+ 	 * trend test has run. A rising voltage is then seen as charging and never becomes the full one. */
+@@ -137,67 +137,67 @@ int main(void)
+ 		s_started = 0;
+ 		s_load = s_still = 0;
+ 		for (unsigned t = 0; t < 600; t++) {
+-			BATTERY_Watch(190u * 128u + (rising ? t : 0), 1);
++			BATTERY_Watch(196u * 128u + (rising ? t : 0), 1);
+ 			if (t < 200)
+-				assert(BATTERY_Full() == 177);
++				assert(BATTERY_Full() == 191);
+ 		}
+ 		if (rising)
+-			assert(BATTERY_Charging() && BATTERY_Full() == 177);
++			assert(BATTERY_Charging() && BATTERY_Full() == 191);
+ 		else
+-			assert(!BATTERY_Charging() && BATTERY_Full() == 190);
++			assert(!BATTERY_Charging() && BATTERY_Full() == 196);
+ 	}
+ 
+ 	/* An invalid or old cleared record uses the low-end default. Valid PR #94 records carry forward. */
+ 	fresh();
+ 	batcal_load();
+-	assert(BATTERY_Full() == 177);
++	assert(BATTERY_Full() == 191);
+ 	const uint8_t records[][4] = {
+-		{ 'B', 190, (uint8_t)~190, 'C' }, { 'B', 0, 255, 'C' },
+-		{ 'B', 190, 190, 'C' }, { 'B', 203, (uint8_t)~203, 'C' },
+-		{ 'X', 190, (uint8_t)~190, 'C' }, { 'B', 190, (uint8_t)~190, 'X' }
++		{ 'B', 196, (uint8_t)~196, 'C' }, { 'B', 0, 255, 'C' },
++		{ 'B', 196, 196, 'C' }, { 'B', 203, (uint8_t)~203, 'C' },
++		{ 'X', 196, (uint8_t)~196, 'C' }, { 'B', 196, (uint8_t)~196, 'X' }
+ 	};
+ 	for (unsigned i = 0; i < sizeof records / sizeof records[0]; i++) {
+ 		assert(BATTERY_SetFull(0));
+ 		memcpy(flash, records[i], 4);
+ 		batcal_load();
+-		assert(BATTERY_Full() == (i == 0 ? 190 : 177));
++		assert(BATTERY_Full() == (i == 0 ? 196 : 191));
+ 	}
+ 
+ 	fresh();
+-	feed(190, 61, 1);
++	feed(196, 61, 1);
+ #if SETTINGS_ENABLE_SAVE
+ 	assert(writes == 1);
+ 	assert(BATTERY_SetFull(0));
+ 	batcal_load();
+-	assert(BATTERY_Full() == 190); /* restart restores the learned value */
+-	feed(190, 1000, 1);
++	assert(BATTERY_Full() == 196); /* restart restores the learned value */
++	feed(196, 1000, 1);
+ 	assert(writes == 1);
+ 	fresh();
+ 	fail_write = true;
+-	feed(190, 61, 1);
+-	assert(BATTERY_Full() == 177 && writes == 1);
+-	feed(190, 60, 1);
++	feed(196, 61, 1);
++	assert(BATTERY_Full() == 191 && writes == 1);
++	feed(196, 60, 1);
+ 	assert(writes == 1); /* a failure does not cause a write every second */
+ 	fail_write = false;
+-	feed(190, 1, 1);
+-	assert(BATTERY_Full() == 190 && writes == 2);
++	feed(196, 1, 1);
++	assert(BATTERY_Full() == 196 && writes == 2);
+ 	fresh();
+ 	for (unsigned raw = 178; raw <= 202; raw++)
+ 		feed(raw, 61, 1);
+ 	feed(202, 1000, 1);
+-	assert(writes == 25);
++	assert(writes == 11);
+ #else
+-	assert(!writes && BATTERY_Full() == 190);
++	assert(!writes && BATTERY_Full() == 196);
+ #endif
+ 	fresh();
+ 	gAppsFlashOk = false;
+-	feed(190, 61, 1);
+-	assert(!writes && BATTERY_Full() == 190);
++	feed(196, 61, 1);
++	assert(!writes && BATTERY_Full() == 196);
+ 
+ 	/* Percentage remains monotonic and bounded with either factory calibration or the fallback curve. */
+ 	for (unsigned cal = 0; cal < 2; cal++) {
+ 		calibrated = cal;
+-		for (unsigned full = 177; full <= 202; full++) {
++		for (unsigned full = 191; full <= 202; full++) {
+ 			assert(BATTERY_SetFull((uint8_t)full));
+ 			unsigned previous = 0;
+ 			for (unsigned raw = 140; raw <= 202; raw++) {
 diff --git a/tests/beep_host.py b/tests/beep_host.py
 new file mode 100644
 index 0000000..53dadf6
@@ -11177,19 +12504,23 @@ index 22bf3f1..00cb3fb 100644
          r = subprocess.run([exe, os.path.join(UI, 'extra_%s%s.ppm' % (n, i or ''))] + more, stdout=subprocess.PIPE, text=True)
          print(n, r.stdout.strip())
 diff --git a/tests/feature_host.c b/tests/feature_host.c
-index 6256918..c47b4fc 100644
+index 6256918..8998fbc 100644
 --- a/tests/feature_host.c
 +++ b/tests/feature_host.c
-@@ -23,6 +23,15 @@ const RxAudioFeature_t RX_AUDIO_FEATURE = { sizeof(RxAudioFeature_t), RX_AUDIO_F
+@@ -23,6 +23,19 @@ const RxAudioFeature_t RX_AUDIO_FEATURE = { sizeof(RxAudioFeature_t), RX_AUDIO_F
  #include "ui/theme.h"
  #include "module/feature.h"
  
 +#include "app/news.h"
 +#include "app/post.h"
++#include "app/ear.h"
 +#include "app/places.h"
++#include "app/tlog.h"
 +uint32_t gAppsUptimeMs;                  /* fix.c counts by it */
 +#include "app/slot.h"
 +const SlotFeature_t gSlotFeature = { sizeof(SlotFeature_t), SLOT_FEATURE_REV, 0, 0 };
++const EarFeature_t gEarFeature = { .size = sizeof(EarFeature_t), .rev = EAR_FEATURE_REV };
++const TlogFeature_t gTlogFeature = { .size = sizeof(TlogFeature_t), .rev = TLOG_FEATURE_REV };
 +const PlacesFeature_t gPlacesFeature = { .size = sizeof(PlacesFeature_t), .rev = PLACES_FEATURE_REV };
 +const NewsFeature_t gNewsFeature = { sizeof(NewsFeature_t), NEWS_FEATURE_REV, 0 };
 +uint8_t APP_PostId(uint8_t side) { (void)side; return 1; }

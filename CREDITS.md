@@ -6,7 +6,8 @@ The apps are built with it and in part taken from it, and SWITCHBOARD, the patch
 | Where | What | From |
 | --- | --- | --- |
 | MINI SAT | the app it grew from | SAT 1.1 in [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps), itself after the Doppler firmware for the UV-K5 |
-| SAME DECODER, WX WATCH, TONE OUT, AUDIO SCOPE, HISS CUT | hearing the received sound without a wire | found by cvhviz in the [Bandit firmware](https://github.com/cvhviz/Open-UV5R-Mini); the way it is used here is OK1CDJ's, from the SSTV app in UV-5R-Mini-Apps (`sstv_dac.h`) |
+| SAME DECODER, WX WATCH, TONE OUT, TONE OUT 2RX, AUDIO SCOPE, HISS CUT | hearing the received sound without a wire | found by cvhviz in the [Bandit firmware](https://github.com/cvhviz/Open-UV5R-Mini); the way it is used here is OK1CDJ's, from the SSTV app in UV-5R-Mini-Apps (`sstv_dac.h`) |
+| TONE OUT 2RX | tuning the second receiver, its narrow filter and its squelch: the method, and code made from theirs | [blowfang](https://github.com/baitisj/blowfang) by baitisj and contributors, [MIT License](licenses/blowfang-LICENSE.txt) |
 | MESH LINK | parts of its Bluetooth code, about 6% of its lines, taken from there and changed | the BITCHAT app in [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/tree/main/bitchat) (`link.cpp`, `bitchat.cpp`), under [its licence](licenses/UV-5R-Mini-Apps-LICENSE.md) |
 | SWITCHBOARD | the names and codes of counties, marine zones and alerts | the US Census Bureau's 2020 list, and [EAS2Text](https://github.com/A-c0rN/EAS2Text) 0.1.12 by A-c0rN, [Open Database License 1.0](licenses/ODbL-1.0.txt) |
 | SWITCHBOARD | the counties' center points | worked out from the borders in [us-atlas](https://github.com/topojson/us-atlas) 3.0.1 by Mike Bostock (ISC license), made from US Census Bureau data |

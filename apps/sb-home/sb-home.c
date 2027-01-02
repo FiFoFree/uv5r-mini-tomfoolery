@@ -8,10 +8,14 @@
  * WORD_DB, where it turns from one to the next, is a guess to be set by ear. Sending, the graph is the microphone level
  * (the chip's voice amplitude, REG_64). That scale is a guess, as in the firmware's own mic meter: nobody has measured it.
  *
+ * # tapped changes the graph to a heat map and back. In it the level is absolute: a row's color is its dBm, whatever the noise
+ * is. One line across all of it is the noise as it is now, and moves up and down with it; under a signal the radio can't hear
+ * the noise, so it stays where it was. The choice is kept with the app.
+ *
  * One side only: dual watch waits while this is open.
  *
  * Keys: UP/DN channel or step; digits a channel number or a frequency (* is the point, MENU or a pause sets it);
- * V/M channel or VFO; # held (as on the main screen) or * scan; * held the key lock; = held the monitor;
+ * V/M channel or VFO; # held (as on the main screen) or * scan; # tapped the graph's look; * held the key lock; = held the monitor;
  * MENU the radio's menu; EXIT drops what was typed. Scanning: UP/DN the way, or on from a signal; 0 on from a signal; EXIT
  * back to where it started; any other key stops it there. */
 #include "app/userapp.h"
@@ -24,7 +28,7 @@
 #include "driver/extflash.h"
 
 #define APP_HOME 1
-#define APP_VERSION "0.8"
+#define APP_VERSION "0.12"
 
 /* ---- generated: digits from Inter SemiBold (SIL Open Font License), the firmware's 9x12 letters */
 static const uint16_t DIG_S_AT[13] = { 0, 139, 227, 330, 450, 561, 671, 821, 896, 1043, 1182, 1206, 1232 };
@@ -348,6 +352,7 @@ typedef struct { uint8_t low, top, kind; } Col_t;
 static Col_t   s_cols[GW];               /* a ring; s_at is the oldest */
 static uint8_t s_at;
 static bool    s_moved;                  /* all of it is to be drawn */
+static bool    s_heat;                   /* the heat map */
 
 static uint16_t word_color(unsigned w)
 {
@@ -389,6 +394,22 @@ static bool lit(void)
 }
 #endif
 
+/* The heat map's colors from the graph's bottom, -130 dBm, to about -67, 3.3 dB each. Like a thermal camera's, they get brighter
+ * all the way, so the order can be seen without telling the hues apart. */
+static const uint16_t HEAT[20] = {
+	0x1846, 0x50F3, 0x70F2, 0x8912, 0xA911, 0xB94E, 0xC98B, 0xD9C8, 0xE266, 0xEAE5,
+	0xF383, 0xF402, 0xFCA3, 0xFD23, 0xFDC4, 0xFE65, 0xFECA, 0xFF30, 0xFF95, 0xFFFA,
+};
+static uint8_t s_line;                   /* the noise now, a height; it moves only when all of the graph is drawn */
+
+static uint16_t heat(const Col_t *k, int h)
+{
+	int i = h / 2;
+
+	/* the dark row under the line keeps it apart from the bright colors */
+	return h == s_line ? C(INFO) : h > k->top || h + 1 == s_line ? C(BG) : HEAT[i > 19 ? 19 : i];
+}
+
 /* columns x0 to the newest, up to a height, each pixel sent once, so nothing blinks */
 static void graph(int x0, int to)
 {
@@ -409,11 +430,13 @@ static void graph(int x0, int to)
 				c = h & 2 ? C(FAINT) : C(BG);
 			else if (k->kind == K_MIC)
 				c = h > k->top ? C(BG) : h == k->top ? C(TX) : mix(C(TX), C(BG), 7, 16);
+			else if (s_heat)
+				c = heat(k, h);
 			else if (h <= k->low) {
 				unsigned g = speck((unsigned)x, (unsigned)h);
 
 				c = gray[h == k->low && g < 5 ? 5 : g];
-			} else if (h <= k->top)
+			} else if (h <= k->top && (k->kind != W_QUIET || k->top > k->low + 1))   /* a dB or two over the noise is the noise */
 				c = h + 1 >= k->top ? line[k->kind] : dark[k->kind];
 			ST7735S_PushPixel(c);
 		}
@@ -425,6 +448,8 @@ static void flicker(void)
 {
 	int to = 0;
 
+	if (s_heat)                          /* nothing moves in it by itself */
+		return;
 	for (unsigned i = 0; i < GW; i++)
 		if (s_cols[i].kind <= W_NONE && s_cols[i].low > to)
 			to = s_cols[i].low;
@@ -434,16 +459,20 @@ static void flicker(void)
 	graph(0, to);
 }
 
+static void line_set(void);
+
 static void push(Col_t c)
 {
 	s_cols[s_at] = c;
 	s_at = (uint8_t)((s_at + 1) % GW);
 	s_moved = true;
+	line_set();
 }
 
 /* ---- the level */
 static uint16_t s_floor[2];              /* the noise, raw RSSI x 64: below 300 MHz, above; 0 not known yet */
 static uint16_t s_sum;                   /* the last readings, smoothed: raw x 8 */
+static uint16_t s_still;                 /* ms without a signal, up to 1000 */
 static uint16_t s_settle;                /* ms until the level counts again: after a retune or sending */
 static int      s_mic;                   /* the microphone, a height on the graph */
 static int      s_word;
@@ -451,6 +480,7 @@ static uint32_t s_freq;
 
 /* the noise here, on the band of the shown frequency */
 static uint16_t *noise(void) { return &s_floor[APP_Vfo()->freq >= 30000000u]; }
+static void line_set(void) { s_line = *noise() ? height(*noise() / 8) : 0; }
 /* the signal over it, 1/16 dB */
 static int snr16(void)
 {
@@ -478,12 +508,14 @@ static void level(RadioState_t st)
 	}
 	s_sum = s_sum ? (uint16_t)(s_sum - s_sum / 8u + raw) : (uint16_t)(raw * 8u);
 	quiet = st == RADIO_RX || (!v->squelch && !RADIO_Carrier());
+	s_still = !quiet ? 0 : s_still < 1000u ? (uint16_t)(s_still + 40u) : s_still;
 	if (quiet) {                         /* down soon, up slowly: a weak signal under the squelch is not the noise */
 		int d = (int)s_sum * 8 - (int)*f;
 		if (!*f)
 			*f = (uint16_t)(s_sum * 8u);
 		else if (d < 0 || !v->rx_tone || !RADIO_Carrier())   /* a signal with another tone is not the noise */
-			*f = (uint16_t)((int)*f + d / (d < 0 ? 16 : 256));
+			/* the heat map's line goes up in seconds; not in the first one after a signal, whose end is still in s_sum */
+			*f = (uint16_t)((int)*f + d / (d < 0 ? 16 : s_heat && s_still >= 1000u ? 64 : 256));
 	}
 	if (st != RADIO_RX_OPEN)
 		s_word = W_QUIET;
@@ -511,8 +543,6 @@ static Col_t now_col(RadioState_t st)
 		return (Col_t){ 0, (uint8_t)s_mic, K_MIC };
 	if (s_sum && !s_settle)
 		c.top = height(s_sum);
-	if (st != RADIO_RX_OPEN && c.top <= c.low + 1)   /* a dB or two over the noise is the noise */
-		c.top = 0;
 	return c;
 }
 
@@ -540,9 +570,9 @@ static Show_t   s_s;                     /* on the screen */
 static int16_t  s_near = -2;             /* the channel the rows above and below were read for */
 static uint8_t  s_near_zone;
 static uint16_t s_draw_ms, s_meter_ms, s_bar_ms, s_note_ms, s_col_ms;
-static bool     s_full, s_locked, s_scan_bar;
+static bool     s_full, s_locked;
 static uint32_t s_tx_from;
-static char     s_note[20], s_tone[8];
+static char     s_note[20], s_title[16];
 
 /* typed digits, of either kind */
 static char     s_in[8];
@@ -558,6 +588,28 @@ static void say(const char *t)
 	s_theirs = false;
 	copy(s_note, t, sizeof s_note);
 	s_note_ms = 2000;
+}
+
+/* ---- the graph's look, kept in the app's own flash. Written a second after the last tap, or on leaving. */
+#define LOOK_KEY 0x31484253u             /* "SBH1" */
+static uint16_t s_save_ms;               /* until it is written; 0: nothing to write */
+
+static const StorageFeature_t *store(void) { return (const StorageFeature_t *)SYS_Feature(SYS_FEATURE_STORE, 1); }
+
+static bool look_save(void)
+{
+	const StorageFeature_t *f = store();
+	uint8_t b = s_heat;
+
+	return !f || f->save(LOOK_KEY, &b, 1);
+}
+
+static void look_change(void)
+{
+	s_heat = !s_heat;
+	s_moved = true;
+	s_save_ms = 1000;
+	say(s_heat ? "GRAPH: HEAT MAP" : "GRAPH: STANDARD");
 }
 
 static void in_set(void)
@@ -831,24 +883,26 @@ static void bar(bool full)
 	const Vfo_t *v = APP_Vfo();
 	uint16_t t = v->tx_tone ? v->tx_tone : v->rx_tone;
 	bool locked = s_menu && s_menu->keylock(-1);
-	bool tx = RADIO_State() == RADIO_TX, scan = s_menu && s_menu->scanning();
+	int scan = s_menu ? s_menu->scanning() : 0;
+	bool tx = RADIO_State() == RADIO_TX, run = scan == 1;
 	char tone[8] = "", b[16], *o;
 
-	if (TONE_Kind(t) != TONE_NONE)
+	/* While it runs through the channels, neither their tones nor levels are shown: too fast to be read, and the bar would flicker.
+	 * Beside the icons only a new title draws the bar again, as that clears all of it. */
+	if (!run && TONE_Kind(t) != TONE_NONE)
 		TONE_Format(tone, t);
-	if (full || tight != s_tight || locked != s_locked || scan != s_scan_bar || !same(tone, s_tone)) {
+	o = Put(b, scan ? "SCAN" : tight && tone[0] ? tone : APP_ChannelMode() ? "MEM" : "VFO");
+	if (tone[0] && !tight)
+		Put(Put(o, " "), tone);
+	if (full || tight != s_tight || locked != s_locked || !same(b, s_title)) {
 		bool whole = full || tight || tight != s_tight || locked != s_locked;
 
 		s_tight = tight;
 		s_locked = locked;
-		s_scan_bar = scan;
-		copy(s_tone, tone, sizeof s_tone);
-		o = Put(b, scan ? "SCAN" : tight && tone[0] ? tone : APP_ChannelMode() ? "MEM" : "VFO");
-		if (tone[0] && !tight)
-			Put(Put(o, " "), tone);
+		copy(s_title, b, sizeof s_title);
 		if (whole)
 			UI_TitleBar(b, "");
-		else {                           /* over what is there: a scan can change the tone at every channel */
+		else {                           /* over what is there */
 			UI_PrintPadded(b, 12, 2, C(TEXT), C(BAR), 10);
 			ST7735S_FillRect(72, 2, 3, 8, C(BAR));
 		}
@@ -859,7 +913,7 @@ static void bar(bool full)
 	*o = 0;
 	if (tx)
 		Put(o, "TX");
-	else if (s_sum) {
+	else if (s_sum && !run) {
 		o = PutInt(o, steady(&s_dbm, (int)s_sum - 160 * 16));
 		if (!tone[0] && !tight)
 			Put(o, " DBM");
@@ -978,8 +1032,8 @@ static void scan_key(KEY_Code_t k, int d, int dir)
 	}
 }
 
-/* every tick: # held starts the scan, # pressed stops it. Pressed with the screen dark it only lights it, as the other keys
- * since 1.0.28 (a claimed key isn't kept back by the system): the system then has the whole screen drawn again, woke. */
+/* every tick: # held starts the scan, # pressed stops it, # tapped changes the graph's look.
+ * Pressed with the screen dark it only lights it, as the other keys since 1.0.28 (a claimed key isn't kept back by the system): the system then has the whole screen drawn again, woke. */
 static void scan_tick(RadioState_t st, bool woke)
 {
 	bool down;
@@ -1003,7 +1057,7 @@ static void scan_tick(RadioState_t st, bool woke)
 	down = s_input->down() >> KEY_HASH & 1u;
 	if (!down) {
 		if (s_hash_down && !s_hash_done && gAppsUptimeMs - s_hash_at < KEY_LONG_MS)
-			say("HOLD # TO SCAN");
+			look_change();
 		s_hash_down = false;
 		return;
 	}
@@ -1037,6 +1091,12 @@ static void enter(void)
 {
 	s_menu = (const MenuFeature_t *)SYS_Feature(SYS_FEATURE_MENU, 1);
 	s_panel = 255;
+	s_heat = false;
+	if (store()) {
+		uint8_t b = 0;
+
+		s_heat = store()->load(LOOK_KEY, &b, 1) && b == 1;
+	}
 	for (unsigned i = 0; i < GW; i++)
 		s_cols[i] = (Col_t){ 0, 0, W_QUIET };
 	s_near = -2;
@@ -1046,6 +1106,9 @@ static void enter(void)
 
 static void leave(void)
 {
+	if (s_save_ms)
+		look_save();
+	s_save_ms = 0;
 	if (s_input)
 		s_input->release(INPUT_BIT(KEY_HASH));
 	s_input = 0;
@@ -1127,6 +1190,8 @@ static AppsResult_t tick(bool full)
 	background_says();
 	if (s_note_ms)
 		s_note_ms = s_note_ms > ms ? (uint16_t)(s_note_ms - ms) : 0;
+	if (s_save_ms && st != RADIO_TX && (s_save_ms = s_save_ms > ms ? (uint16_t)(s_save_ms - ms) : 0) == 0 && !look_save())
+		s_save_ms = 6000;                /* one save in 5 s is all the system takes */
 	if (s_in_n && (s_in_ms = (uint16_t)(s_in_ms + ms)) >= 1500u) {   /* a pause sets it, once there is enough */
 		if (APP_ChannelMode() || s_in_n >= (s_in_dot ? s_in_dot : 3u) + 3u)
 			in_set();
@@ -1205,4 +1270,4 @@ static AppsResult_t tick(bool full)
 static bool own_rx(void) { return true; }
 
 USER_APP_FULL("SB HOME", enter, key, tick, leave, false, true,
-              "UP/DN  CHANNEL / STEP\n0-9  CHANNEL OR FREQ\nHOLD # OR TAP *  SCAN\n  UP/DN  CONTINUE\n  EXIT  CANCEL SCAN\nHOLD *  KEY LOCK\nV/M  CHANNEL / VFO\nHOLD =  MONITOR\nMENU  RADIO MENU\nGRAY: NOISE LEVEL", own_rx);
+              "UP/DN  CHANNEL / STEP\n0-9  CHANNEL OR FREQ\nHOLD # OR TAP *  SCAN\n  UP/DN  CONTINUE\n  EXIT  CANCEL SCAN\nTAP #  GRAPH STYLE\nHOLD *  KEY LOCK\nV/M  CHANNEL / VFO\nHOLD =  MONITOR\nMENU  RADIO MENU\nGRAY/LINE: NOISE", own_rx);

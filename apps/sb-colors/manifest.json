@@ -1,0 +1,11 @@
+{
+  "name": "SB COLORS",
+  "title": "SB Colors",
+  "version": "0.1",
+  "author": "@FiFoFree",
+  "category": "Tools",
+  "description": "Color palettes for the whole radio, made from the colors of SB HOME's heat map. The colors stay when the app is closed or deleted, and your old ones can be brought back. Apps with colors of their own keep them.",
+  "system": "1.0.25",
+  "source": "sb-colors.c",
+  "picture": "sb-colors.png"
+}
